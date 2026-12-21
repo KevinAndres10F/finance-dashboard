@@ -1,12 +1,13 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { supabase, isAuthError } from '../lib/supabase';
+import { saveSynced } from '../lib/sync';
 
 const KEY = 'finance-category-rules';
 
 function loadLocal() {
   try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
 }
-function saveLocal(r) { localStorage.setItem(KEY, JSON.stringify(r)); }
+function saveLocal(r) { saveSynced(KEY, r); }
 
 export function useCategoryRules(transactions = []) {
   const [localRules, setLocalRules] = useState(loadLocal);

@@ -1,15 +1,16 @@
 import { useState, useCallback } from 'react';
 import { txKey } from '../lib/utils';
+import { saveSynced } from '../lib/sync';
 
 const KEY = 'finance-tx-meta';
 
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
 }
-function save(m) { localStorage.setItem(KEY, JSON.stringify(m)); }
+function save(m) { saveSynced(KEY, m); }
 
 /**
- * Metadata local por transacción (tags, notas, marcado como revisada).
+ * Metadata por transacción (tags, notas, marcado como revisada).
  * Las transacciones vienen del backend, así que la meta se indexa por una clave estable.
  */
 export function useTransactionMeta() {

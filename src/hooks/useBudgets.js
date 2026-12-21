@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { mesLocal } from '../lib/utils';
+import { saveSynced } from '../lib/sync';
 
 export function useBudgets(transactions) {
   const [budgets, setBudgets] = useState(() => {
@@ -30,13 +31,13 @@ export function useBudgets(transactions) {
     const newBudget = { id: Date.now(), ...budget };
     const updated = [...budgets, newBudget];
     setBudgets(updated);
-    localStorage.setItem('finance-budgets', JSON.stringify(updated));
+    saveSynced('finance-budgets', updated);
   };
 
   const removeBudget = (id) => {
     const updated = budgets.filter(b => b.id !== id);
     setBudgets(updated);
-    localStorage.setItem('finance-budgets', JSON.stringify(updated));
+    saveSynced('finance-budgets', updated);
   };
 
   const budgetsInWarning = budgetData.filter(b => b.status === 'warning');

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSession } from './hooks/useSession';
 import { Login } from './components/Login';
 import { useFinanzas } from './hooks/useFinanzas';
@@ -30,26 +30,58 @@ import {
   Trophy, Link, Repeat, PiggyBank, Settings as SettingsIcon, Sparkles
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { cn, fmtMoney } from './lib/utils';
+import { cn, fechaLocal } from './lib/utils';
+import { pullSynced } from './lib/sync';
 
 const EXCLUDE_TRANSFERS_KEY = 'finance-exclude-transfers';
 
+const spinner = (
+  <div className="app-bg min-h-screen flex items-center justify-center">
+    <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-600 border-t-indigo-500 animate-spin" />
+  </div>
+);
+
+/**
+ * Sesión primero y ajustes compartidos después: la app se monta con los
+ * presupuestos, objetivos y límites ya traídos de la nube.
+ */
 function App() {
-  const { session, loading: sessionLoading, signOut } = useSession();
+  const { session, loading, signOut } = useSession();
+  const [syncedUser, setSyncedUser] = useState(null);
+  const userId = session?.user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    // Con mala señal no se espera más de 8 s: se abre con la copia local
+    const timeout = new Promise(resolve => setTimeout(resolve, 8000));
+    Promise.race([pullSynced().catch(() => {}), timeout]).then(() => { if (!cancelled) setSyncedUser(userId); });
+    return () => { cancelled = true; };
+  }, [userId]);
+
+  if (loading) return spinner;
+  if (!session) return <Login />;
+  if (syncedUser !== userId) return spinner;
+  return <FinanceApp key={userId} session={session} signOut={signOut} />;
+}
+
+function FinanceApp({ session, signOut }) {
   const auth = useDeviceAuth();
   const {
     transactions, loading, error, readOnly: dataReadOnly, addTransaction, updateTransaction,
-    deleteTransaction, importTransactions, categories, reviewCount, refresh
+    deleteTransaction, importTransactions, categories, reviewCount, lastUpdated
   } = useFinanzas();
-  const readOnly = !session || dataReadOnly;
+  const readOnly = dataReadOnly;
 
-  // Recargar datos al iniciar/cerrar sesión (el fetch usa el token de la sesión)
-  const sessionUserId = session?.user?.id ?? null;
-  useEffect(() => { refresh(); }, [sessionUserId, refresh]);
   const { budgetData, budgetsInWarning, budgetsExceeded } = useBudgets(transactions);
   const gamification = useGamification(transactions, budgetData);
   const { settings } = useSettings();
   const rules = useCategoryRules(transactions);
+  // Las cuentas reales, no una lista fija: si no, el gasto cae en una cuenta que no existe
+  const accountNames = useMemo(
+    () => [...new Set(['Efectivo', ...transactions.map(t => t.Cuenta).filter(Boolean)])].sort(),
+    [transactions]
+  );
 
   const [excludeTransfers, setExcludeTransfers] = useState(() => {
     try { const v = localStorage.getItem(EXCLUDE_TRANSFERS_KEY); return v !== null ? JSON.parse(v) : true; } catch { return true; }
@@ -67,8 +99,8 @@ function App() {
   });
   const [formData, setFormData] = useState({
     Monto: '', Descripción: '', Categoría: 'Otros',
-    Cuenta: 'Principal', Tipo: 'Gasto',
-    Fecha: new Date().toISOString().split('T')[0],
+    Cuenta: 'Efectivo', Tipo: 'Gasto',
+    Fecha: fechaLocal(new Date()),
   });
   const [submitStatus, setSubmitStatus] = useState('idle');
   const [isCustomCategory, setIsCustomCategory] = useState(false);
@@ -130,7 +162,7 @@ function App() {
     const result = await addTransaction({
       ...formData,
       Monto: finalAmount,
-      Fecha: formData.Fecha || new Date().toISOString().split('T')[0],
+      Fecha: formData.Fecha || fechaLocal(new Date()),
     });
     if (result.success) {
       setSubmitStatus('success');
@@ -139,8 +171,8 @@ function App() {
         setSubmitStatus('idle');
         setFormData({
           Monto: '', Descripción: '', Categoría: 'Otros',
-          Cuenta: 'Principal', Tipo: 'Gasto',
-          Fecha: new Date().toISOString().split('T')[0],
+          Cuenta: 'Efectivo', Tipo: 'Gasto',
+          Fecha: fechaLocal(new Date()),
         });
         setIsCustomCategory(false);
         setAutoSuggested(null);
@@ -150,19 +182,7 @@ function App() {
     }
   };
 
-  // Capa 1: sesión de Supabase Auth
-  if (sessionLoading) {
-    return (
-      <div className="app-bg min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 rounded-full border-2 border-slate-300 dark:border-slate-600 border-t-indigo-500 animate-spin" />
-      </div>
-    );
-  }
-  if (!session) {
-    return <Login />;
-  }
-
-  // Capa 2: bloqueo local con PIN / biometría
+  // Bloqueo local con PIN / biometría
   if (settings.authEnabled) {
     if (auth.status === 'setup-required') {
       return (
@@ -217,6 +237,18 @@ function App() {
         )}
 
         <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 pb-24 md:pb-12 space-y-6">
+          {error && (
+            <p role="alert" className="text-sm text-rose-700 dark:text-rose-400 bg-rose-50/80 dark:bg-rose-900/20 border border-rose-200/60 dark:border-rose-700/30 rounded-xl px-3 py-2">
+              No se pudieron cargar los movimientos: {error}
+            </p>
+          )}
+          {activeTab === 'overview' && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {lastUpdated
+                ? `En vivo · actualizado a las ${lastUpdated.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}`
+                : loading ? 'Cargando movimientos…' : 'Sin conexión'}
+            </p>
+          )}
           <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
@@ -375,9 +407,7 @@ function App() {
                       <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Cuenta</label>
                       <select name="Cuenta" value={formData.Cuenta} onChange={handleInputChange}
                         className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400">
-                        <option>Principal</option>
-                        <option>Ahorros</option>
-                        <option>Efectivo</option>
+                        {accountNames.map(name => <option key={name}>{name}</option>)}
                       </select>
                     </div>
                   </div>
