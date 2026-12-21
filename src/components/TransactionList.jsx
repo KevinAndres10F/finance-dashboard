@@ -5,7 +5,7 @@ import { Input } from './ui/Input';
 import { Amount } from './Dashboard';
 import { Search, SlidersHorizontal, Download, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn, fechaLocal, fmtMoney, parseMotivos } from '../lib/utils';
-import { UNCATEGORIZED, categoryLabel, dayLabel, txTitle } from '../lib/labels';
+import { UNCATEGORIZED, categoryLabel, dayLabel, txCounterparty, txTitle } from '../lib/labels';
 import { isInternalMovement } from '../lib/cards';
 import { moneyIn, moneyOut } from '../lib/pulse';
 import { useCardNames } from '../hooks/useCardNames';
@@ -265,6 +265,7 @@ export function TransactionList({ transactions, categories, categoryNames = [], 
 
 function TransactionItem({ transaction: t, pending, meta, currency, categories, onCategory, onClick }) {
   const uncategorized = (t.Categoría || UNCATEGORIZED) === UNCATEGORIZED;
+  const who = txCounterparty(t);
   const details = [
     !uncategorized && categoryLabel(t.Categoría),
     t.Cuenta,
@@ -276,10 +277,11 @@ function TransactionItem({ transaction: t, pending, meta, currency, categories, 
 
   return (
     <div className="px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors sm:flex sm:items-center sm:gap-4">
-      <button type="button" onClick={onClick} aria-label={`Editar ${txTitle(t)}, ${fmtMoney(Math.abs(t.Monto), currency)}`}
+      <button type="button" onClick={onClick} aria-label={`Editar ${txTitle(t)}${who ? `, ${who.toLowerCase()}` : ''}, ${fmtMoney(Math.abs(t.Monto), currency)}`}
         className="w-full sm:flex-1 min-w-0 flex items-baseline justify-between gap-4 text-left sm:order-1">
         <span className="min-w-0">
           <span className="block font-medium truncate">{txTitle(t)}</span>
+          {who && <span className="block text-sm text-slate-700 dark:text-slate-300 truncate">{who}</span>}
           <span className="block text-sm text-slate-500 truncate">{details}</span>
         </span>
         <Amount tx={t} currency={currency} className={cn('sm:hidden', t.es_traspaso && 'text-slate-500 dark:text-slate-400')} />
