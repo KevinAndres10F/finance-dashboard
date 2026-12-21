@@ -4,98 +4,104 @@
    no por prefers-color-scheme del sistema */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ─── Paleta ─────────────────────────────────────────────────────
+   Verde del widget del iPhone. Los grises tiran a verde y las familias
+   de acento (indigo, violet, blue, teal) apuntan todas al mismo verde:
+   el color queda libre para lo que significa algo (ámbar = pendiente,
+   rosa = te pasaste). Los grises de texto cambian en modo oscuro. */
 @theme {
-  --color-slate-50: #f8fafc;
-  --color-slate-100: #f1f5f9;
-  --color-slate-200: #e2e8f0;
-  --color-slate-300: #cbd5e1;
-  --color-slate-400: #94a3b8;
-  --color-slate-500: #64748b;
-  --color-slate-600: #475569;
-  --color-slate-700: #334155;
-  --color-slate-800: #1e293b;
-  --color-slate-900: #0f172a;
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
 
-  --color-emerald-50: #ecfdf5;
-  --color-emerald-100: #d1fae5;
-  --color-emerald-200: #a7f3d0;
-  --color-emerald-600: #059669;
-  --color-emerald-700: #047857;
+  --color-brand: #024a20;
+  --color-brand-soft: #cfe0d5;
+  --color-brand-line: #2b6a45;
+  --color-gold: #efdd71;
+  --color-note: #fbf3c6;
+  --color-note-ink: #3d3300;
 
-  --color-rose-50: #fff1f2;
-  --color-rose-100: #ffe4e6;
-  --color-rose-200: #fecdd3;
-  --color-rose-600: #e11d48;
-  --color-rose-700: #be123c;
+  --color-slate-50: #f5f8f6;
+  --color-slate-100: #e9efeb;
+  --color-slate-200: #dde6e0;
+  --color-slate-300: #c3d0c8;
+  --color-slate-400: #66786e;
+  --color-slate-500: #55665d;
+  --color-slate-600: #43544a;
+  --color-slate-700: #2c3d33;
+  --color-slate-800: #1a2c22;
+  --color-slate-900: #10231a;
+
+  --color-emerald-50: #e4f2e9;
+  --color-emerald-100: #cfe8d8;
+  --color-emerald-200: #a9d3b9;
+  --color-emerald-400: #7fcb9c;
+  --color-emerald-500: #2c9156;
+  --color-emerald-600: #1f7a45;
+  --color-emerald-700: #17663a;
+
+  --color-indigo-50: #e4f2e9;   --color-indigo-200: #a9d3b9; --color-indigo-400: #7fcb9c;
+  --color-indigo-500: #1f7a45;  --color-indigo-600: #17663a; --color-indigo-700: #024a20; --color-indigo-900: #0e3a20;
+  --color-violet-50: #e4f2e9;   --color-violet-200: #a9d3b9; --color-violet-400: #7fcb9c;
+  --color-violet-500: #1f7a45;  --color-violet-600: #17663a; --color-violet-700: #024a20; --color-violet-900: #0e3a20;
+  --color-blue-50: #e4f2e9;     --color-blue-200: #a9d3b9;   --color-blue-400: #7fcb9c;
+  --color-blue-500: #1f7a45;    --color-blue-600: #17663a;   --color-blue-700: #024a20;   --color-blue-900: #0e3a20;
+  --color-teal-50: #e4f2e9;     --color-teal-400: #7fcb9c;   --color-teal-600: #17663a;   --color-teal-700: #024a20; --color-teal-900: #0e3a20;
+
+  --color-indigo-100: #cfe8d8; --color-indigo-300: #a9d3b9; --color-indigo-800: #0b3a1e;
+  --color-violet-100: #cfe8d8; --color-violet-300: #a9d3b9; --color-violet-800: #0b3a1e;
+  --color-blue-100: #cfe8d8; --color-blue-300: #a9d3b9; --color-blue-800: #0b3a1e;
+  --color-teal-100: #cfe8d8; --color-teal-300: #a9d3b9; --color-teal-800: #0b3a1e;
+
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 14px;
 }
 
-/* ─── Liquid Glass Tokens ─────────────────────────────────────── */
 :root {
-  --glass-bg:        rgba(255, 255, 255, 0.96);
-  --glass-bg-hover:  rgba(255, 255, 255, 1);
-  --glass-border:    rgba(71, 85, 105, 0.28);     /* slate-600 — borde bien definido en claro */
-  --glass-shadow:    0 4px 24px rgba(15, 23, 42, 0.12), 0 1px 4px rgba(15, 23, 42, 0.08);
-  --glass-shadow-lg: 0 10px 40px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.10);
-  --blur-sm:         blur(8px);
-  --blur-md:         blur(16px);
-  --blur-xl:         blur(28px);
-
-  /* Gradient mesh nodes — un poco más saturados pero suaves */
-  --mesh-1: radial-gradient(ellipse at 15% 15%,  rgba(147, 197, 253, 0.45) 0%, transparent 55%);
-  --mesh-2: radial-gradient(ellipse at 85% 10%,  rgba(134, 239, 172, 0.35) 0%, transparent 55%);
-  --mesh-3: radial-gradient(ellipse at 50% 85%,  rgba(196, 181, 253, 0.35) 0%, transparent 55%);
-  --mesh-4: radial-gradient(ellipse at 90% 80%,  rgba(249, 168, 212, 0.25) 0%, transparent 45%);
-  --mesh-bg: #e6ebf3;   /* slate más profundo — las tarjetas blancas destacan */
+  --ground:  #f1f5f2;
+  --surface: #ffffff;
+  --line:    #dde6e0;
+  --panel:   #024a20;
 }
-
 .dark {
-  --glass-bg:        rgba(15, 23, 42, 0.82);
-  --glass-bg-hover:  rgba(15, 23, 42, 0.92);
-  --glass-border:    rgba(255, 255, 255, 0.14);    /* +5% contraste */
-  --glass-shadow:    0 4px 28px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.28);
-  --glass-shadow-lg: 0 10px 48px rgba(0, 0, 0, 0.6),  0 2px 8px rgba(0, 0, 0, 0.36);
-
-  --mesh-1: radial-gradient(ellipse at 15% 15%,  rgba(59, 130, 246, 0.16) 0%, transparent 55%);
-  --mesh-2: radial-gradient(ellipse at 85% 10%,  rgba(16, 185, 129, 0.13) 0%, transparent 55%);
-  --mesh-3: radial-gradient(ellipse at 50% 85%,  rgba(139, 92, 246, 0.13) 0%, transparent 55%);
-  --mesh-4: radial-gradient(ellipse at 90% 80%,  rgba(236, 72, 153, 0.10) 0%, transparent 45%);
-  --mesh-bg: #060b18;
+  --ground:  #0c1711;
+  --surface: #13221a;
+  --line:    #24372c;
+  --panel:   #0b3a1e;
+  --color-slate-400: #a3b5aa;
+  --color-slate-500: #94a79c;
+  color-scheme: dark;
 }
 
-/* ─── App mesh background ────────────────────────────────────── */
-.app-bg {
-  background:
-    var(--mesh-1),
-    var(--mesh-2),
-    var(--mesh-3),
-    var(--mesh-4),
-    var(--mesh-bg);
-  min-height: 100vh;
-}
-
-/* ─── Glass utility classes ─────────────────────────────────── */
+/* ─── Superficies ───────────────────────────────────────────── */
+.app-bg { background: var(--ground); min-height: 100dvh; }
 .glass {
-  background:        var(--glass-bg);
-  backdrop-filter:   var(--blur-md);
-  -webkit-backdrop-filter: var(--blur-md);
-  border:            1px solid var(--glass-border);
-  box-shadow:        var(--glass-shadow);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.glass-hover { transition: border-color 0.15s ease; }
+.glass-hover:hover { border-color: var(--color-slate-300); }
+.dark .glass-hover:hover { border-color: #3a5145; }
+.line { border-color: var(--line); }
+
+/* ─── Tacto ─────────────────────────────────────────────────────
+   En pantallas táctiles todo control mide al menos 44 px, y los campos
+   usan 16 px para que el iPhone no haga zoom al enfocarlos. */
+@media (pointer: coarse) {
+  button, select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; }
+  button[aria-label]:has(> svg:only-child) { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px !important; }
 }
 
-.glass-hover {
-  transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-indigo-500);
+  outline-offset: 2px;
 }
-.glass-hover:hover {
-  background:  var(--glass-bg-hover);
-  box-shadow:  var(--glass-shadow-lg);
-  transform:   translateY(-1px);
-}
+.on-panel :focus-visible { outline-color: var(--color-gold); }
 
-.glass-header {
-  background:       var(--glass-bg);
-  backdrop-filter:  var(--blur-xl);
-  -webkit-backdrop-filter: var(--blur-xl);
-  border-bottom:    1px solid var(--glass-border);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
 /* ─── Number counter animation ───────────────────────────────── */
@@ -142,6 +148,7 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-900;
-  background: var(--mesh-bg);
+  @apply text-slate-900;
+  background: var(--ground);
+  font-variant-numeric: tabular-nums;
 }
