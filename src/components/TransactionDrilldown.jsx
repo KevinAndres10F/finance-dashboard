@@ -70,7 +70,7 @@ export function TransactionDrilldown({ open, title, subtitle, transactions = [],
             className="fixed right-0 top-0 bottom-0 w-full sm:w-[30rem] max-w-full z-50 flex flex-col glass border-l border-slate-200/80 dark:border-white/15"
           >
             {/* Cabecera */}
-            <div className="p-5 border-b border-slate-200/80 dark:border-white/15">
+            <div className="p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] border-b border-slate-200/80 dark:border-white/15">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white truncate">{title}</h3>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Wallet, Mail, Lock, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 const ERROR_MESSAGES = {
@@ -55,9 +55,7 @@ export function Login() {
         className="glass rounded-3xl p-8 w-full max-w-sm"
       >
         <div className="flex flex-col items-center mb-8">
-          <div className="bg-slate-900/90 dark:bg-white/90 p-3 rounded-2xl shadow-sm mb-4">
-            <Wallet className="w-7 h-7 text-white dark:text-slate-900" />
-          </div>
+          <img src="/favicon.svg" alt="" className="w-16 h-16 mb-4" />
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Finanzas</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Inicia sesión para continuar</p>
         </div>
