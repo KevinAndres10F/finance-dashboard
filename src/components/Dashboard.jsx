@@ -4,7 +4,7 @@ import { TransactionDrilldown } from './TransactionDrilldown';
 import { cn, fechaLocal, fmtMoney } from '../lib/utils';
 import { computePulse, dailySpend } from '../lib/pulse';
 import { computeCardMetrics, isInternalMovement } from '../lib/cards';
-import { UNCATEGORIZED, categoryLabel, shortDay, txTitle } from '../lib/labels';
+import { UNCATEGORIZED, categoryLabel, shortDay, txCounterparty, txTitle } from '../lib/labels';
 import { useSettings } from '../hooks/useSettings';
 import { useAccounts } from '../hooks/useAccounts';
 import { useGoals } from '../hooks/useGoals';
@@ -103,6 +103,7 @@ export function Dashboard({ transactions, budgetData, lastUpdated, loading, onNa
                   <li key={t.id} className="py-3 flex items-center justify-between gap-4">
                     <div className="min-w-0">
                       <p className="font-medium truncate">{txTitle(t)}</p>
+                      {txCounterparty(t) && <p className="text-sm text-slate-700 dark:text-slate-300 truncate">{txCounterparty(t)}</p>}
                       <p className="text-sm text-slate-500 truncate">{shortDay(t.Fecha, today)}, {categoryLabel(t.Categoría).toLowerCase()}, {t.Cuenta}</p>
                     </div>
                     <Amount tx={t} currency={C} />

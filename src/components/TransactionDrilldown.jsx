@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Download, ArrowUpDown } from 'lucide-react';
 import { fechaLocal, fmtMoney } from '../lib/utils';
-import { categoryLabel, shortDay, txTitle } from '../lib/labels';
+import { categoryLabel, shortDay, txCounterparty, txTitle } from '../lib/labels';
 
 /**
  * Panel lateral con el detalle de las transacciones detrás de una métrica.
@@ -136,6 +136,7 @@ function DrilldownRow({ tx, currency }) {
     <div className="flex items-center justify-between gap-4 px-3 py-3">
       <div className="min-w-0">
         <p className="font-medium truncate">{txTitle(tx)}</p>
+        {txCounterparty(tx) && <p className="text-sm text-slate-700 dark:text-slate-300 truncate">{txCounterparty(tx)}</p>}
         <p className="text-sm text-slate-500 truncate">
           {[shortDay(tx.Fecha, fechaLocal(new Date())), categoryLabel(tx.Categoría).toLowerCase(), tx.Cuenta].filter(Boolean).join(', ')}
         </p>

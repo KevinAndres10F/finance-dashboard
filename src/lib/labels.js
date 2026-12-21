@@ -3,7 +3,7 @@
  * descripciones genéricas ("Consumo Tarjeta de Crédito Produbanco") y nombres
  * en mayúsculas; aquí se elige el dato útil y se escribe normal.
  */
-const GENERIC = /^(consumo|anulaci[oó]n|transferencia acreditada|transferencia enviada - cuenta de origen|pago de servicio|deuna)/i;
+const GENERIC = /^(consumo|anulaci[oó]n|transferencia acreditada|transferencia enviada(?: - cuenta de origen|\s*$)|pago de servicio|deuna)/i;
 const NOISE = /^(rv:|nro comprobante|n.mero de documento|desconocido|solicitado este)/i;
 
 export const UNCATEGORIZED = 'Por Clasificar';
@@ -37,6 +37,22 @@ export function txTitle(tx) {
   if (/^pago tarjeta/i.test(desc)) return /diners/i.test(`${desc} ${shop}`) ? 'Pago Diners' : /mastercard|produbanco/i.test(`${desc} ${shop}`) ? 'Pago Mastercard' : 'Pago de tarjeta';
   if ((GENERIC.test(desc) || NOISE.test(desc) || !desc)) return usefulShop ? sentence(shop) : 'Transferencia';
   return sentence(desc.replace(/^(transferencia enviada|consumo tc|deuna) - /i, '')) || 'Movimiento';
+}
+
+/**
+ * A quién se pagó (o quién te pagó) en una transferencia, cuando el título
+ * muestra el motivo y no el nombre: 'A Doris Romero' bajo 'Indrive'.
+ */
+const TRANSFER = /^(transferencia|deuna|rv:|nro comprobante)/i;
+export function txCounterparty(tx) {
+  const desc = (tx.Descripción || '').trim();
+  const shop = (tx.Comercio || '').trim();
+  if (/cuenta propia/i.test(desc) || !shop || NOISE.test(shop) || shop.toLowerCase() === 'desconocido' || !TRANSFER.test(desc)) return '';
+  const name = sentence(shop);
+  const key = (x) => x.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+  const title = key(txTitle(tx));
+  if (!name || title.includes(key(name)) || key(name).includes(title)) return '';
+  return `${Number(tx.Monto) < 0 ? 'A' : 'De'} ${name}`;
 }
 
 /** 'Hoy, lunes 21' · 'Ayer, domingo 20' · 'Viernes 11 de diciembre' */
