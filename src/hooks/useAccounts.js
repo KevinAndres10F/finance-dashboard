@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { supabase, isAuthError } from '../lib/supabase';
 import { fechaLocal } from '../lib/utils';
+import { saveSynced } from '../lib/sync';
 
 const KEY = 'finance-accounts';
 const HISTORY_KEY = 'finance-networth-history';
@@ -44,7 +45,7 @@ function inferKind(name) {
 function loadLocal() {
   try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
 }
-function saveLocal(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+function saveLocal(list) { saveSynced(KEY, list); }
 
 function loadHistory() {
   try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }

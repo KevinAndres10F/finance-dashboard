@@ -5,7 +5,8 @@ import { Input } from './ui/Input';
 import { useSettings } from '../hooks/useSettings';
 import { useCategoryRules } from '../hooks/useCategoryRules';
 import { useSession } from '../hooks/useSession';
-import { fmtMoney, cn } from '../lib/utils';
+import { fmtMoney, cn, fechaLocal } from '../lib/utils';
+import { SYNCED_KEYS, saveSynced } from '../lib/sync';
 import {
   Globe, Palette, Sparkles, Plus, X, Download, Upload,
   AlertTriangle, Trash2, Settings as SettingsIcon, Wand2, Lock, Unlock,
@@ -76,13 +77,13 @@ export function Settings({ transactions, categories, importTransactions }) {
       try {
         const data = JSON.parse(text);
         if (data.settings) localStorage.setItem('finance-settings', JSON.stringify(data.settings));
-        if (data.accounts) localStorage.setItem('finance-accounts', JSON.stringify(data.accounts));
-        if (data.goals) localStorage.setItem('finance-goals', JSON.stringify(data.goals));
-        if (data.debts) localStorage.setItem('finance-debts', JSON.stringify(data.debts));
-        if (data.budgets) localStorage.setItem('finance-budgets', JSON.stringify(data.budgets));
-        if (data.rules) localStorage.setItem('finance-category-rules', JSON.stringify(data.rules));
-        if (data.subscriptions) localStorage.setItem('finance-subscriptions', JSON.stringify(data.subscriptions));
-        if (data.transactionMeta) localStorage.setItem('finance-tx-meta', JSON.stringify(data.transactionMeta));
+        if (data.accounts) saveSynced('finance-accounts', data.accounts);
+        if (data.goals) saveSynced('finance-goals', data.goals);
+        if (data.debts) saveSynced('finance-debts', data.debts);
+        if (data.budgets) saveSynced('finance-budgets', data.budgets);
+        if (data.rules) saveSynced('finance-category-rules', data.rules);
+        if (data.subscriptions) saveSynced('finance-subscriptions', data.subscriptions);
+        if (data.transactionMeta) saveSynced('finance-tx-meta', data.transactionMeta);
         if (data.localTransactions) localStorage.setItem('finance-local-transactions', JSON.stringify(data.localTransactions));
         alert('Backup restaurado. Recarga la página para ver los cambios.');
       } catch {
@@ -105,7 +106,7 @@ export function Settings({ transactions, categories, importTransactions }) {
         const cells = parseCsvLine(line);
         const Monto = Number(cells[idx.Monto] ?? 0);
         return {
-          Fecha: cells[idx.Fecha] || new Date().toISOString().slice(0, 10),
+          Fecha: cells[idx.Fecha] || fechaLocal(new Date()),
           Descripción: cells[idx.Descripción] || '',
           Categoría: cells[idx.Categoría] || 'Otros',
           Tipo: cells[idx.Tipo] || (Monto < 0 ? 'Gasto' : 'Ingreso'),
@@ -113,15 +114,17 @@ export function Settings({ transactions, categories, importTransactions }) {
           Monto,
         };
       }).filter(r => r.Monto !== 0);
-      const n = importTransactions(rows);
-      alert(`${n} transacciones importadas localmente`);
+      const n = await importTransactions(rows);
+      alert(`${n} transacciones importadas`);
     }
     e.target.value = '';
   };
 
   const dangerReset = (key, label) => {
     if (!confirm(`Esto borrará ${label}. ¿Seguro?`)) return;
-    localStorage.removeItem(key);
+    // En las claves compartidas hay que vaciar también la copia de la nube
+    if (SYNCED_KEYS.includes(key)) saveSynced(key, key === 'finance-tx-meta' ? {} : []);
+    else localStorage.removeItem(key);
     alert(`${label} borrado. Recarga la página.`);
   };
 
@@ -390,7 +393,7 @@ export function Settings({ transactions, categories, importTransactions }) {
           <DangerBtn label="Borrar reglas locales" onClick={() => dangerReset('finance-category-rules', 'todas las reglas locales')} />
           <DangerBtn label="Borrar tags y notas" onClick={() => dangerReset('finance-tx-meta', 'tags y notas locales')} />
           <DangerBtn label="Borrar transacciones locales" onClick={() => dangerReset('finance-local-transactions', 'transacciones locales')} />
-          <DangerBtn label="Borrar suscripciones manuales" onClick={() => { dangerReset('finance-subscriptions', 'suscripciones manuales'); localStorage.removeItem('finance-subscriptions-ignored'); }} />
+          <DangerBtn label="Borrar suscripciones manuales" onClick={() => { dangerReset('finance-subscriptions', 'suscripciones manuales'); saveSynced('finance-subscriptions-ignored', []); }} />
         </div>
       </Card>
     </div>

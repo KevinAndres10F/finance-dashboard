@@ -59,6 +59,16 @@ export function mesLocal(ts) {
   return fechaLocal(ts).slice(0, 7);
 }
 
+/**
+ * Fecha elegida en un formulario ('YYYY-MM-DD') como mediodía de Ecuador.
+ * Enviada tal cual, Postgres la guarda como medianoche UTC y en Guayaquil se
+ * ve el día anterior.
+ */
+export function fechaParaGuardar(value) {
+  const ymd = String(value || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd}T12:00:00-05:00` : new Date().toISOString();
+}
+
 /* ─── Date utilities ───────────────────────────────────────────── */
 export function daysBetween(a, b) {
   const ms = new Date(b).getTime() - new Date(a).getTime();

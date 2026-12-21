@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { AlertTriangle, XCircle, X, Target } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, mesLocal } from '../lib/utils';
 
 const DISMISS_KEY = () => {
-  const month = new Date().toISOString().slice(0, 7);
+  const month = mesLocal(new Date());
   return `budget-alerts-dismissed-${month}`;
 };
 

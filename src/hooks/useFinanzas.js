@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase, isAuthError } from '../lib/supabase';
-import { fechaLocal, mesLocal } from '../lib/utils';
+import { fechaLocal, fechaParaGuardar, mesLocal } from '../lib/utils';
 
 const TABLE = 'finanzas_personales_transacciones';
 const PAGE_SIZE = 1000;
+const STALE_MS = 60_000;
 
 function toFrontend(row) {
   return {
@@ -34,6 +35,7 @@ async function fetchAllPages() {
       .select('*')
       .eq('activo', true)
       .order('fecha', { ascending: false })
+      .order('id', { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw error;
     if (!data || data.length === 0) break;
@@ -49,35 +51,67 @@ export function useFinanzas() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [readOnly, setReadOnly] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const lastRequest = useRef(0);
+  const lastLoad = useRef(0);
 
-  const cargar = useCallback(async () => {
+  // silent: actualización de fondo, sin indicador de carga y sin vaciar la lista si falla
+  const cargar = useCallback(async ({ silent = false } = {}) => {
     if (!supabase) {
       setError('Supabase no configurado. Revisa VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.');
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setError(null);
+    const request = ++lastRequest.current;
+    if (!silent) { setLoading(true); setError(null); }
     try {
       const rows = await fetchAllPages();
+      if (request !== lastRequest.current) return; // llegó una carga más nueva
       setTransacciones(rows.map(toFrontend));
+      setError(null);
+      lastLoad.current = Date.now();
+      setLastUpdated(new Date());
     } catch (err) {
-      setError(err.message);
-      setTransacciones([]);
+      if (request !== lastRequest.current) return;
+      if (!silent) setError(err.message);
     }
     setLoading(false);
   }, []);
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  // En vivo: cada movimiento que entra por correo avisa por Realtime (respeta
+  // RLS). Un lote de varios se agrupa en una sola recarga. Al volver a la
+  // pestaña se recarga también, porque el teléfono corta la conexión de fondo.
+  useEffect(() => {
+    if (!supabase) return;
+    let timer;
+    const channel = supabase
+      .channel('finanzas-en-vivo')
+      .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => cargar({ silent: true }), 1200);
+      })
+      .subscribe();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > STALE_MS) cargar({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      supabase.removeChannel(channel);
+    };
+  }, [cargar]);
+
   const addTransaction = useCallback(async (tx) => {
     if (!supabase) return { success: false, error: 'Supabase no configurado' };
     setError(null);
     const monto = tx.Tipo === 'Gasto' ? -Math.abs(Number(tx.Monto)) : Math.abs(Number(tx.Monto));
-    const fecha = tx.Fecha || fechaLocal(new Date());
+    const dia = tx.Fecha || fechaLocal(new Date());
     const { error: err } = await supabase.from(TABLE).insert([{
-      fecha,
-      mes: tx.Mes || mesLocal(new Date()),
+      fecha: fechaParaGuardar(dia),
+      mes: dia.slice(0, 7),
       descripcion: tx.Descripción || tx.Descripcion || '',
       comercio: tx.Comercio || tx.Descripción || '',
       monto,
@@ -97,7 +131,10 @@ export function useFinanzas() {
   const updateTransaction = useCallback(async (id, patch) => {
     if (!supabase) return;
     const mapped = {};
-    if (patch.Fecha !== undefined) mapped.fecha = patch.Fecha;
+    if (patch.Fecha) {
+      mapped.fecha = fechaParaGuardar(patch.Fecha);
+      mapped.mes = patch.Fecha.slice(0, 7);
+    }
     if (patch.Descripción !== undefined) mapped.descripcion = patch.Descripción;
     if (patch.Monto !== undefined) mapped.monto = Number(patch.Monto);
     if (patch.Categoría !== undefined) mapped.categoria = patch.Categoría;
@@ -129,8 +166,8 @@ export function useFinanzas() {
   const importTransactions = useCallback(async (rows) => {
     if (!supabase) return 0;
     const inserts = rows.map(r => ({
-      fecha: r.Fecha || fechaLocal(new Date()),
-      mes: r.Mes || mesLocal(new Date()),
+      fecha: fechaParaGuardar(r.Fecha || fechaLocal(new Date())),
+      mes: (r.Fecha || fechaLocal(new Date())).slice(0, 7),
       descripcion: r.Descripción || r.Descripcion || '',
       comercio: r.Comercio || r.Descripción || '',
       monto: r.Tipo === 'Gasto' ? -Math.abs(Number(r.Monto)) : Math.abs(Number(r.Monto)),
@@ -193,6 +230,7 @@ export function useFinanzas() {
     stats,
     categories,
     reviewCount,
+    lastUpdated,
     refresh: cargar,
   };
 }

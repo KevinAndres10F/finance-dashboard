@@ -1,11 +1,12 @@
 import { useState, useCallback, useMemo } from 'react';
+import { saveSynced } from '../lib/sync';
 
 const KEY = 'finance-goals';
 
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
 }
-function save(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+function save(list) { saveSynced(KEY, list); }
 
 export const GOAL_PRESETS = [
   { id: 'emergency', name: 'Fondo de emergencia', icon: 'shield',   color: '#10b981' },

@@ -1,11 +1,12 @@
 import { useState, useCallback, useMemo } from 'react';
+import { saveSynced } from '../lib/sync';
 
 const KEY = 'finance-debts';
 
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
 }
-function save(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+function save(list) { saveSynced(KEY, list); }
 
 export function useDebts() {
   const [debts, setDebts] = useState(load);

@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { Card } from './ui/Card';
 import { Lightbulb, TrendingUp, PiggyBank, ShieldCheck, ShieldAlert } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, mesLocal } from '../lib/utils';
 
 export function InsightsPanel({ transactions, budgetData }) {
   const insights = useMemo(() => {
     const now = new Date();
-    const currentMonth = now.toISOString().slice(0, 7);
+    const currentMonth = mesLocal(now);
     const dayOfMonth = now.getDate();
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
 

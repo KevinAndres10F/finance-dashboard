@@ -20,6 +20,7 @@ import {
   ToggleLeft, ToggleRight, Receipt, Info, ChevronRight
 } from 'lucide-react';
 import { TransactionDrilldown } from './TransactionDrilldown';
+import { MonthPulse } from './MonthPulse';
 import { motion } from 'framer-motion';
 
 /* ── Paleta de colores ───────────────────────────────────────── */
@@ -472,6 +473,8 @@ export function Dashboard({ transactions, budgetData, categoryColorMap = {}, exc
 
   return (
     <div className="space-y-6">
+
+      <MonthPulse transactions={transactions} cardNames={cardNames} currency={C} onDrill={openDrill} />
 
       {/* ── Filtros: período + excluir traspasos ── */}
       <div className="flex flex-wrap items-center justify-between gap-2">

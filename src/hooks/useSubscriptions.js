@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { fechaLocal } from '../lib/utils';
 import { isInternalMovement } from '../lib/cards';
+import { saveSynced } from '../lib/sync';
 
 const KEY = 'finance-subscriptions';
 const IGNORED_KEY = 'finance-subscriptions-ignored';
@@ -8,7 +9,7 @@ const IGNORED_KEY = 'finance-subscriptions-ignored';
 function load(k, fallback) {
   try { return JSON.parse(localStorage.getItem(k)) || fallback; } catch { return fallback; }
 }
-function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+function save(k, v) { saveSynced(k, v); }
 
 /**
  * Detecta suscripciones / cobros recurrentes a partir del historial de transacciones.
