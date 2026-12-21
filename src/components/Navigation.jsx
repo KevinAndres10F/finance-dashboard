@@ -79,7 +79,7 @@ export function Navigation(props) {
 
       {/* Escritorio */}
       <aside className="hidden lg:flex fixed left-0 inset-y-0 w-60 z-20 flex-col px-4 py-5">
-        <p className="text-xl font-bold px-3 mb-4">Finanzas</p>
+        <p className="flex items-center gap-2.5 text-xl font-bold px-3 mb-4"><img src="/favicon.svg" alt="" className="w-8 h-8" />Finanzas</p>
         {onNewTransaction && (
           <button type="button" onClick={onNewTransaction}
             className="h-12 shrink-0 rounded-xl bg-brand dark:bg-brand-soft text-white dark:text-brand font-semibold hover:bg-indigo-600 dark:hover:bg-white transition-colors">

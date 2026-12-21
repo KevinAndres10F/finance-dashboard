@@ -250,7 +250,7 @@ function FinanceApp({ session, signOut }) {
               No se pudieron cargar los movimientos: {error}
             </p>
           )}
-          <div key={activeTab}>
+          <div key={activeTab} className={activeTab === 'overview' ? undefined : 'pt-[env(safe-area-inset-top)] md:pt-0'}>
             {activeTab === 'overview' && <Dashboard transactions={transactions} budgetData={budgetData} lastUpdated={lastUpdated} loading={loading} onNavigate={handleTabChange} />}
             {activeTab === 'transactions' && (
               <TransactionList

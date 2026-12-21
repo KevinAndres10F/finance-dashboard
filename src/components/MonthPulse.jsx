@@ -41,7 +41,7 @@ export function MonthPulse({ pulse: p, limit, onLimit, currency, lastUpdated, on
 
   return (
     <section aria-label="Tu mes"
-      className="on-panel bg-(--panel) text-white -mx-4 -mt-4 px-4 pt-5 pb-5 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:p-7 md:rounded-2xl xl:p-8 xl:grid xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2.4fr)] xl:gap-x-12 xl:items-end">
+      className="on-panel bg-(--panel) text-white -mx-4 -mt-4 px-4 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-5 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:p-7 md:rounded-2xl xl:p-8 xl:grid xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2.4fr)] xl:gap-x-12 xl:items-end">
       <div className="md:flex md:items-end md:justify-between md:gap-6 xl:block">
         <div>
           <h1 className="text-base md:text-[17px] font-medium text-brand-soft">
