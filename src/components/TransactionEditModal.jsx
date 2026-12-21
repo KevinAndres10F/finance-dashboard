@@ -21,7 +21,13 @@ export function TransactionEditModal({ tx, idx, meta, categories, onClose, onSav
     e.preventDefault();
     const finalAmount = form.Tipo === 'Gasto' ? -Math.abs(Number(form.Monto)) : Math.abs(Number(form.Monto));
     onMetaSet(tx, idx, { notes });
-    onSave({ ...form, Monto: finalAmount });
+    // Solo lo que cambió: reenviar la fecha o el texto intactos los alteraba en la base
+    const before = {
+      Descripción: tx.Descripción || '', Categoría: tx.Categoría || 'Otros', Tipo: tx.Tipo,
+      Cuenta: tx.Cuenta || 'Principal', Monto: Number(tx.Monto) || 0, Fecha: tx.Fecha || '',
+    };
+    const next = { ...form, Monto: finalAmount };
+    onSave(Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== before[k])));
   };
 
   return (

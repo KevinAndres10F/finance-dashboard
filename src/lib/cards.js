@@ -16,6 +16,9 @@ import { isTransferTx } from './utils';
 
 const PAYMENT_HINTS = ['pago de tarjeta', 'pago tarjeta', 'pago tc', 'pago tarj'];
 
+// El correo del banco y el de la tarjeta avisan del mismo pago con días de diferencia
+const SAME_PAYMENT_DAYS = 5;
+
 function txText(tx) {
   return `${tx.Descripción || ''} ${tx.Comercio || ''} ${tx.revision_motivo || ''}`.toLowerCase();
 }
@@ -23,7 +26,10 @@ function txText(tx) {
 /** Nombre de la tarjeta mencionada en el texto de la transacción, si lo hay. */
 function cardFromText(tx, cardNames) {
   const text = txText(tx);
-  return cardNames.find(name => name && text.includes(name.toLowerCase())) || null;
+  const exact = cardNames.find(name => name && text.includes(name.toLowerCase()));
+  if (exact) return exact;
+  // "Pago Tarjeta Diners" → "Diners Club"; "… MASTERCARD BLACK PRODUBANCO" → "Produbanco TC"
+  return cardNames.find(name => name && text.includes(name.toLowerCase().split(' ')[0])) || null;
 }
 
 function hasPaymentHint(tx) {
@@ -40,9 +46,10 @@ export function isCardPaymentTx(tx, cardNames = []) {
   const cards = new Set(cardNames);
   const monto = Number(tx.Monto) || 0;
 
-  // En la propia tarjeta: solo el abono que entra es un pago.
-  // Un cargo hecho CON la tarjeta es consumo, nunca pago.
-  if (cards.has(tx.Cuenta)) return monto > 0;
+  // En la propia tarjeta: es pago el abono marcado como traspaso o que lo dice
+  // en el texto. Los demás abonos son anulaciones de un consumo, y un cargo
+  // hecho CON la tarjeta es consumo, nunca pago.
+  if (cards.has(tx.Cuenta)) return monto > 0 && (isTransferTx(tx) || hasPaymentHint(tx));
 
   // Desde una cuenta que no es tarjeta, solo cuentan las salidas
   if (monto >= 0) return false;
@@ -57,13 +64,36 @@ export function isCardPaymentTx(tx, cardNames = []) {
   return false;
 }
 
+/** Abono en la tarjeta que no es un pago: anulación o devolución de un consumo. */
+export function isCardRefundTx(tx, cardNames = []) {
+  return cardNames.includes(tx.Cuenta) && Number(tx.Monto) > 0 && !isCardPaymentTx(tx, cardNames);
+}
+
+/**
+ * Ids de la pata bancaria de un pago que también llegó por el correo de la
+ * tarjeta: mismo monto y a pocos días. Se cuenta solo la de la tarjeta.
+ */
+function duplicatedBankLegs(payments, cards) {
+  const cardLegs = payments.filter(t => cards.has(t.Cuenta));
+  const used = new Set();
+  const dup = new Set();
+  for (const bank of payments) {
+    if (cards.has(bank.Cuenta)) continue;
+    const match = cardLegs.find(c => !used.has(c.id)
+      && Math.abs(Math.abs(Number(c.Monto)) - Math.abs(Number(bank.Monto))) < 0.005
+      && Math.abs(new Date(c.Fecha) - new Date(bank.Fecha)) <= SAME_PAYMENT_DAYS * 86400000);
+    if (match) { used.add(match.id); dup.add(bank.id); }
+  }
+  return dup;
+}
+
 /**
  * Movimientos que no son gasto ni ingreso real: traspasos entre cuentas
- * propias y pagos de tarjeta. Es el filtro que usan Gastos, Ingresos y
+ * propias, pagos de tarjeta y anulaciones de consumos. Es el filtro que usan Gastos, Ingresos y
  * Top Categorías para no duplicar dinero.
  */
 export function isInternalMovement(tx, cardNames = []) {
-  return isTransferTx(tx) || isCardPaymentTx(tx, cardNames);
+  return isTransferTx(tx) || isCardPaymentTx(tx, cardNames) || isCardRefundTx(tx, cardNames);
 }
 
 /**
@@ -85,8 +115,10 @@ export function classifyCardTransactions(transactions = [], cardNames = []) {
   const sinConfirmarTxs = [];
   const sinMarcarTxs = [];
   const seen = new Set();
+  const dupBankLegs = duplicatedBankLegs(transactions.filter(t => isCardPaymentTx(t, cardNames)), cards);
 
   for (const t of transactions) {
+    if (dupBankLegs.has(t.id)) continue;
     const monto = Number(t.Monto) || 0;
     const isCardAccount = cards.has(t.Cuenta);
     const contraparte = t.traspaso_contraparte;

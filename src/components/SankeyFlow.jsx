@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Card } from './ui/Card';
 import { useSettings } from '../hooks/useSettings';
-import { fmtMoney, cn } from '../lib/utils';
+import { fmtMoney, cn, mesLocal } from '../lib/utils';
 import { GitMerge } from 'lucide-react';
 
 const COLORS = ['#10b981', '#06b6d4', '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#84cc16', '#f43f5e', '#64748b'];
@@ -13,7 +13,7 @@ export function SankeyFlow({ transactions }) {
   const { settings } = useSettings();
 
   const data = useMemo(() => {
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const currentMonth = mesLocal(new Date());
     const monthTxs = transactions.filter(t => t.Fecha?.startsWith(currentMonth));
 
     const incomeBySrc = {};
