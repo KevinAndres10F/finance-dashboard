@@ -158,7 +158,7 @@ export function NetWorth() {
               </ResponsiveContainer>
             </div>
           ) : (
-            <div className="h-[280px] flex flex-col items-center justify-center text-slate-400 text-sm">
+            <div className="py-10 flex flex-col items-center justify-center text-slate-500 text-sm text-center">
               <Wallet className="w-10 h-10 text-slate-200 dark:text-slate-700 mb-2" />
               <p>Añade cuentas para ver la evolución mensual</p>
             </div>
@@ -180,7 +180,7 @@ export function NetWorth() {
               </ResponsiveContainer>
             </div>
           ) : (
-            <div className="h-[280px] flex items-center justify-center text-slate-400 text-sm">
+            <div className="py-10 flex items-center justify-center text-slate-500 text-sm">
               Sin activos registrados
             </div>
           )}

@@ -1,103 +1,113 @@
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pencil, Check } from 'lucide-react';
-import { Card } from './ui/Card';
-import { cn, fechaLocal, fmtMoney } from '../lib/utils';
-import { saveSynced } from '../lib/sync';
-import { computePulse, DEFAULT_MONTH_LIMIT } from '../lib/pulse';
+import { cn, fmtMoney } from '../lib/utils';
+import { dayLabel } from '../lib/labels';
 
-const KEY = 'finance-month-limit';
-
-function loadLimit() {
-  try {
-    const n = Number(JSON.parse(localStorage.getItem(KEY)));
-    return n > 0 ? n : DEFAULT_MONTH_LIMIT;
-  } catch { return DEFAULT_MONTH_LIMIT; }
-}
-
-/** Cuánto queda este mes y cuánto se puede gastar al día. Siempre es el mes en curso. */
-export function MonthPulse({ transactions, cardNames, currency, onDrill }) {
-  const [limit, setLimit] = useState(loadLimit);
+/**
+ * El panel del mes: cuánto queda, cuánto se puede gastar al día y en qué días
+ * se fue. Las barras se recorren con el dedo, el cursor o las flechas.
+ */
+export function MonthPulse({ pulse: p, limit, onLimit, currency, lastUpdated, onDrill }) {
   const [draft, setDraft] = useState(null);
-  const today = fechaLocal(new Date());
-  const p = useMemo(() => computePulse(transactions, cardNames, limit, today), [transactions, cardNames, limit, today]);
-  const fmt = (n, decimals = 0) => fmtMoney(n, currency, { decimals });
+  const [picked, setPicked] = useState(null);
+  const chart = useRef(null);
 
+  const fmt = (n, decimals = 0) => fmtMoney(n, currency, { decimals });
+  const monthName = new Date(`${p.month}-15T12:00:00`).toLocaleDateString('es', { month: 'long' });
+  const ymd = (day) => `${p.month}-${String(day).padStart(2, '0')}`;
+  const todayYmd = ymd(p.today);
+  const max = Math.max(1, ...p.byDay.map(d => d.amount));
+  const day = p.byDay[(picked ?? p.today) - 1];
+  const isToday = day.day === p.today;
+  const dayText = isToday ? `Hoy llevas ${fmt(day.amount)}` : `${dayLabel(ymd(day.day), todayYmd).replace(/ de \p{L}+$/u, '')}: ${fmt(day.amount)}`;
+
+  const pickAt = (e) => {
+    const box = chart.current.getBoundingClientRect();
+    const i = Math.floor(((e.clientX - box.left) / box.width) * p.days) + 1;
+    setPicked(Math.min(p.today, Math.max(1, i)));
+  };
+  const onKeyDown = (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    setPicked(Math.min(p.today, Math.max(1, day.day + step)));
+  };
   const saveLimit = (e) => {
     e.preventDefault();
     const n = Number(draft);
-    if (n > 0) { setLimit(n); saveSynced(KEY, n); }
+    if (n > 0) onLimit(n);
     setDraft(null);
   };
 
-  const ahead = p.spent - p.prevSameDay;
-
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-            {p.over ? 'Este mes te pasaste' : 'Este mes te queda'}
-          </p>
-          <p className={cn('text-3xl sm:text-4xl font-bold tracking-tight tabular-nums',
-            p.over ? 'text-rose-700 dark:text-rose-400' : 'text-slate-900 dark:text-white')}>
-            {fmt(Math.abs(p.left))}
-          </p>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-            {p.over
-              ? `Sobre tu límite de ${fmt(limit)}`
-              : `Puedes gastar ${fmt(p.perDay)} al día hasta el ${p.days}`}
+    <section aria-label="Tu mes"
+      className="on-panel bg-(--panel) text-white -mx-4 -mt-4 px-4 pt-5 pb-5 sm:-mx-6 sm:px-6 md:mx-0 md:mt-0 md:p-7 md:rounded-2xl xl:p-8 xl:grid xl:grid-cols-[minmax(15rem,1fr)_minmax(0,2.4fr)] xl:gap-x-12 xl:items-end">
+      <div className="md:flex md:items-end md:justify-between md:gap-6 xl:block">
+        <div>
+          <h1 className="text-base md:text-[17px] font-medium text-brand-soft">
+            {p.over ? `Te pasaste en ${monthName}` : `Te queda en ${monthName}`}
+          </h1>
+          <p className="text-[clamp(3.25rem,17vw,4.5rem)] xl:text-[5rem] leading-none font-bold tracking-[-0.03em] mt-1.5">{fmt(Math.abs(p.left))}</p>
+          {p.over && <p className="inline-block mt-3 px-2.5 py-1 rounded-lg bg-gold text-note-ink text-sm font-semibold">Por encima de tu límite</p>}
+        </div>
+        <div className="mt-3 md:mt-0 md:text-right xl:text-left xl:mt-4">
+          {!p.over && <p className="text-[17px] xl:text-lg">{fmt(p.perDay)} al día hasta el {p.days}</p>}
+          <p className="text-sm text-brand-soft mt-1">
+            Al día, {lastUpdated.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}
           </p>
         </div>
+      </div>
 
-        {draft === null ? (
-          <button type="button" onClick={() => setDraft(String(limit))}
-            className="flex items-center gap-1.5 text-sm font-medium min-h-11 px-3 -ml-3 sm:ml-0 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-700/50 transition-colors">
-            Límite {fmt(limit)} <Pencil className="w-3.5 h-3.5" />
+      <div className="mt-6 xl:mt-0">
+        <div ref={chart} role="slider" tabIndex={0} aria-label="Gasto por día"
+          aria-valuemin={1} aria-valuemax={p.today} aria-valuenow={day.day} aria-valuetext={dayText}
+          onKeyDown={onKeyDown}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pickAt(e); }}
+          onPointerMove={(e) => { if (e.pointerType === 'mouse' || e.buttons) pickAt(e); }}
+          onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPicked(null); }}
+          className="flex items-stretch h-24 md:h-32 xl:h-36 cursor-pointer select-none rounded" style={{ touchAction: 'pan-y' }}>
+          {p.byDay.map(d => (
+            <div key={d.day} className="flex-1 min-w-0 flex items-end px-[1.5px] md:px-0.5">
+              <div className={cn('w-full rounded-[3px] md:rounded transition-colors',
+                d.day === day.day ? 'bg-gold' : d.day > p.today || d.amount <= 0 ? 'bg-brand-line' : 'bg-white')}
+                style={{ height: `max(4px, ${(Math.max(0, d.amount) / max) * 100}%)` }} />
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-between gap-3 text-sm text-brand-soft mt-1">
+          <span>1</span>
+          <button type="button" disabled={!day.txs.length} onClick={() => onDrill(dayLabel(ymd(day.day), todayYmd), day.txs)}
+            className={cn('min-h-11 px-2 font-semibold text-gold', day.txs.length > 0 && 'underline underline-offset-4 decoration-gold/50 hover:decoration-gold')}>
+            {dayText}
           </button>
-        ) : (
-          <form onSubmit={saveLimit} className="flex items-center gap-2">
-            <input type="number" inputMode="decimal" min="1" step="1" autoFocus value={draft}
-              onChange={e => setDraft(e.target.value)} aria-label="Límite de gasto del mes"
-              className="w-28 h-11 rounded-xl px-3 text-base bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600" />
-            <button type="submit" aria-label="Guardar límite"
-              className="h-11 w-11 rounded-xl flex items-center justify-center bg-slate-900 text-white dark:bg-white dark:text-slate-900">
-              <Check className="w-4 h-4" />
-            </button>
-          </form>
-        )}
+          <span>{p.days}</span>
+        </div>
       </div>
 
-      {/* Barra: lo gastado. La marca es el día del mes: si la barra la pasa, vas rápido */}
-      <div className="relative h-3 mt-4 rounded-full bg-slate-200/80 dark:bg-slate-700"
-        role="img" aria-label={`Gastado ${Math.round(p.share * 100)}% del límite, transcurrido ${Math.round(p.pace * 100)}% del mes`}>
-        <div className={cn('h-full rounded-full transition-[width] duration-500',
-          p.over ? 'bg-rose-500' : p.share > p.pace ? 'bg-amber-500' : 'bg-emerald-600')}
-          style={{ width: `${p.share * 100}%` }} />
-        <span className="absolute -top-1 h-5 w-0.5 rounded bg-slate-900 dark:bg-white" style={{ left: `${p.pace * 100}%` }} />
-      </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
-        La marca es el día de hoy. {p.over || p.share > p.pace ? 'Vas gastando más rápido que el mes.' : 'Vas por debajo del ritmo del mes.'}
-      </p>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 mt-4">
-        <button type="button" className="text-left" onClick={() => onDrill?.('Gasto del mes', p.txs, 'Sin terreno, traspasos ni pagos de tarjeta')}>
-          <Fact label="Gastado" value={fmt(p.spent)} link />
+      <div className="grid grid-cols-3 items-start gap-3 mt-3 pt-3 border-t border-brand-line xl:col-span-2 xl:mt-6">
+        <button type="button" onClick={() => onDrill(`Gasto de ${monthName}`, p.txs, 'Sin terreno, traspasos ni pagos de tarjeta')} className="text-left">
+          <span className="block text-[13px] text-brand-soft">Gastado</span>
+          <span className="block mt-0.5 text-[17px] font-semibold underline underline-offset-4 decoration-brand-line">{fmt(p.spent)}</span>
         </button>
-        <Fact label="Con tarjeta" value={fmt(p.byCard)} />
-        <Fact label="Terreno" value={p.land > 0 ? `Pagado ${fmt(p.land)}` : 'Pendiente'} warn={p.land === 0} />
-        <Fact label="Vs. mes pasado a hoy" value={`${ahead > 0 ? '+' : ahead < 0 ? '−' : ''}${fmt(Math.abs(ahead))}`} warn={ahead > 0} />
+        <div>
+            {draft === null ? (
+              <button type="button" onClick={() => setDraft(String(limit))} aria-label={`Cambiar límite, ahora ${fmt(limit)}`} className="w-full text-left">
+                <span className="block text-[13px] text-brand-soft">Límite</span>
+                <span className="mt-0.5 flex items-center gap-1.5 text-[17px] font-semibold">{fmt(limit)} <Pencil className="w-3.5 h-3.5 text-brand-soft" aria-hidden="true" /></span>
+              </button>
+            ) : (
+              <form onSubmit={saveLimit} className="flex gap-1.5">
+                <input type="number" inputMode="decimal" min="1" step="1" autoFocus value={draft} onChange={e => setDraft(e.target.value)} aria-label="Límite de gasto del mes"
+                  className="w-full max-w-24 h-11 rounded-lg px-2 text-base bg-white text-slate-900" />
+                <button type="submit" aria-label="Guardar límite" className="h-11 w-11 shrink-0 rounded-lg inline-flex items-center justify-center bg-gold text-note-ink"><Check className="w-5 h-5" /></button>
+              </form>
+            )}
+        </div>
+        <div className="self-start">
+          <span className="block text-[13px] text-brand-soft">Terreno</span>
+          <span className={cn('block mt-0.5 text-[17px] font-semibold', p.land === 0 && 'text-gold')}>{p.land > 0 ? 'Pagado' : 'Pendiente'}</span>
+        </div>
       </div>
-    </Card>
-  );
-}
-
-function Fact({ label, value, warn, link }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
-      <p className={cn('text-sm font-semibold tabular-nums',
-        warn ? 'text-amber-700 dark:text-amber-400' : 'text-slate-800 dark:text-slate-100',
-        link && 'underline decoration-slate-300 dark:decoration-slate-600 underline-offset-4')}>{value}</p>
-    </div>
+    </section>
   );
 }

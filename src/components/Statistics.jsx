@@ -1,19 +1,23 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Card } from './ui/Card';
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell
+  Tooltip, Legend, ResponsiveContainer, Cell
 } from 'recharts';
-import { TrendingUp, TrendingDown, Target, Calendar, PiggyBank, AlertCircle, Rocket, ToggleLeft, ToggleRight } from 'lucide-react';
-import { cn, fmtMoney } from '../lib/utils';
-import { isInternalMovement } from '../lib/cards';
+import { cn, fmtMoney, isTransferTx } from '../lib/utils';
+import { cardMonthlySeries, computeCardMetrics, isCardPaymentTx } from '../lib/cards';
+import { moneyIn, moneyOut } from '../lib/pulse';
+import { categoryLabel } from '../lib/labels';
 import { useCardNames } from '../hooks/useCardNames';
 import { useSettings } from '../hooks/useSettings';
 import { usePeriod } from '../hooks/usePeriod';
 import { PeriodSelector } from './PeriodSelector';
 import { SankeyFlow } from './SankeyFlow';
+import { CreditCardPanel } from './CreditCardPanel';
+import { TransactionDrilldown } from './TransactionDrilldown';
 
-const COLORS = ['#10b981', '#f43f5e', '#3b82f6', '#f59e0b', '#8b5cf6', '#64748b', '#ec4899', '#06b6d4'];
+// Verde entra, ámbar sale, gris es la diferencia: se distinguen también por claridad
+const IN = '#1f7a45', OUT = '#d08a00', NET = '#66786e';
 
 /* Tooltip con soporte de tema claro/oscuro (glass) */
 function ChartTooltip({ active, payload, label, currency = 'USD' }) {
@@ -30,7 +34,7 @@ function ChartTooltip({ active, payload, label, currency = 'USD' }) {
   );
 }
 
-export function Statistics({ transactions, budgetData = [], categoryColorMap = {}, excludeTransfers = true, onToggleExcludeTransfers }) {
+export function Statistics({ transactions, budgetData = [], excludeTransfers = true, onToggleExcludeTransfers }) {
   const { settings } = useSettings();
   const C = settings.currency;
 
@@ -44,13 +48,17 @@ export function Statistics({ transactions, budgetData = [], categoryColorMap = {
   // Se excluyen traspasos y pagos de tarjeta: el consumo con tarjeta ya esta
   // contado, sumar el pago duplicaria el dinero.
   const effectiveTxs = useMemo(
-    () => excludeTransfers ? periodTxs.filter(t => !isInternalMovement(t, cardNames)) : periodTxs,
+    () => excludeTransfers ? periodTxs.filter(t => !isTransferTx(t) && !isCardPaymentTx(t, cardNames)) : periodTxs,
     [periodTxs, excludeTransfers, cardNames]
   );
   const effectivePrevTxs = useMemo(
-    () => excludeTransfers ? prevPeriodTxs.filter(t => !isInternalMovement(t, cardNames)) : prevPeriodTxs,
+    () => excludeTransfers ? prevPeriodTxs.filter(t => !isTransferTx(t) && !isCardPaymentTx(t, cardNames)) : prevPeriodTxs,
     [prevPeriodTxs, excludeTransfers, cardNames]
   );
+
+  // Con los traspasos incluidos se cuenta cada movimiento tal cual viene
+  const out = useCallback((t) => excludeTransfers ? moneyOut(t, cardNames) : Math.max(0, -t.Monto), [excludeTransfers, cardNames]);
+  const inc = useCallback((t) => excludeTransfers ? moneyIn(t, cardNames) : Math.max(0, t.Monto), [excludeTransfers, cardNames]);
 
   const stats = useMemo(() => {
     const monthlyData = effectiveTxs.reduce((acc, t) => {
@@ -61,13 +69,9 @@ export function Statistics({ transactions, budgetData = [], categoryColorMap = {
         acc[monthKey] = { month: monthKey, income: 0, expenses: 0 };
       }
 
-      const amount = Math.abs(Number(t.Monto));
-      if (t.Tipo === 'Ingreso' || t.Monto > 0) {
-        acc[monthKey].income += amount;
-      } else {
-        acc[monthKey].expenses += amount;
-      }
-      
+      acc[monthKey].income += inc(t);
+      acc[monthKey].expenses += out(t);
+
       return acc;
     }, {});
 
@@ -75,7 +79,7 @@ export function Statistics({ transactions, budgetData = [], categoryColorMap = {
       .sort((a, b) => a.month.localeCompare(b.month))
       .slice(-24) // el período ya acota el rango; se limita para no saturar el eje
       .map(d => ({
-        month: new Date(d.month + '-01').toLocaleDateString('es', { month: 'short', year: '2-digit' }),
+        month: new Date(d.month + '-15').toLocaleDateString('es', { month: 'short', year: '2-digit' }),
         Ingresos: Number(d.income.toFixed(2)),
         Gastos: Number(d.expenses.toFixed(2)),
         Balance: Number((d.income - d.expenses).toFixed(2))
@@ -83,29 +87,24 @@ export function Statistics({ transactions, budgetData = [], categoryColorMap = {
 
     // Top categorías de gasto
     const categoryExpenses = effectiveTxs
-      .filter(t => t.Tipo === 'Gasto' || t.Monto < 0)
       .reduce((acc, t) => {
         const cat = t.Categoría || 'Otros';
-        acc[cat] = (acc[cat] || 0) + Math.abs(Number(t.Monto));
+        acc[cat] = (acc[cat] || 0) + out(t);
         return acc;
       }, {});
 
     const topCategories = Object.entries(categoryExpenses)
+      .filter(([, v]) => v >= 0.5)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
-      .map(([name, value], i) => ({
-        name,
+      .map(([name, value]) => ({
+        name: categoryLabel(name),
         value: Number(value.toFixed(2)),
-        color: categoryColorMap[name] || COLORS[i % COLORS.length],
       }));
 
     // Comparativa período actual vs período anterior del mismo largo
-    const sumIncome = (list) => list
-      .filter(t => t.Tipo === 'Ingreso' || t.Monto > 0)
-      .reduce((acc, t) => acc + Math.abs(Number(t.Monto)), 0);
-    const sumExpenses = (list) => list
-      .filter(t => t.Tipo === 'Gasto' || t.Monto < 0)
-      .reduce((acc, t) => acc + Math.abs(Number(t.Monto)), 0);
+    const sumIncome = (list) => list.reduce((acc, t) => acc + inc(t), 0);
+    const sumExpenses = (list) => list.reduce((acc, t) => acc + out(t), 0);
 
     const currentIncome   = sumIncome(effectiveTxs);
     const currentExpenses = sumExpenses(effectiveTxs);
@@ -137,8 +136,7 @@ export function Statistics({ transactions, budgetData = [], categoryColorMap = {
       });
 
       const weekExpenses = weekTransactions
-        .filter(t => t.Tipo === 'Gasto' || t.Monto < 0)
-        .reduce((acc, t) => acc + Math.abs(Number(t.Monto)), 0);
+        .reduce((acc, t) => acc + out(t), 0);
 
       weeklyData.push({
         week: `Sem ${4 - i}`,
@@ -165,231 +163,139 @@ export function Statistics({ transactions, budgetData = [], categoryColorMap = {
       },
       weeklyData
     };
-  }, [effectiveTxs, effectivePrevTxs, hasPrev, months, categoryColorMap]);
+  }, [effectiveTxs, effectivePrevTxs, hasPrev, months, inc, out]);
+
+  const cardMetrics = useMemo(() => computeCardMetrics(periodTxs, cardNames), [periodTxs, cardNames]);
+  const cardSeries = useMemo(() => cardMonthlySeries(transactions, cardNames).slice(-6), [transactions, cardNames]);
+  const [drill, setDrill] = useState(null);
+  const openDrill = (title, txs) => setDrill({ title, txs });
+
+  const fmt0 = (n) => fmtMoney(n, C, { decimals: 0 });
+  const axis = { stroke: '#94a79c', style: { fontSize: 12 }, tickLine: false };
+  const yAxis = { ...axis, axisLine: false, width: 58, tickFormatter: fmt0 };
+  const { currentIncome, currentExpenses, incomeChange, expensesChange } = stats.comparison;
+  const diff = currentIncome - currentExpenses;
+  const versus = (pct) => !hasPrev || !Number.isFinite(pct) || pct === 0 ? 'Sin comparación' : `${pct > 0 ? '+' : '−'}${Math.abs(pct).toFixed(0)}% vs. anterior`;
+  const several = stats.monthlyTrend.length > 1;
 
   return (
     <div className="space-y-6">
-      {/* Filtros: período + excluir traspasos */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="glass rounded-full px-3 py-1.5">
-          <PeriodSelector periods={periods} selection={selection} onChange={setSelection} resolved={period} />
+      <div className="flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-3 justify-between">
+        <h1 className="text-[28px] md:text-3xl font-bold tracking-[-0.02em]">Estadísticas</h1>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-2">
+          <label className="flex items-center gap-2.5 min-h-11 text-[15px] cursor-pointer sm:order-1">
+            <input type="checkbox" checked={excludeTransfers} onChange={onToggleExcludeTransfers} className="w-5 h-5 accent-emerald-600 shrink-0" />
+            Sin traspasos ni pagos de tarjeta
+          </label>
+          <div className="sm:order-2"><PeriodSelector periods={periods} selection={selection} onChange={setSelection} resolved={period} /></div>
         </div>
-        <button onClick={onToggleExcludeTransfers}
-          className="flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-full glass text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
-          {excludeTransfers
-            ? <ToggleRight className="w-5 h-5 text-indigo-500 shrink-0" />
-            : <ToggleLeft className="w-5 h-5 text-slate-400 shrink-0" />}
-          Excluir traspasos y pagos de tarjeta
-        </button>
       </div>
 
-      {/* Sankey de flujo de dinero */}
-      <SankeyFlow transactions={effectiveTxs} />
-
-      {/* Métricas Clave */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-        <MetricCard
-          title="Tasa de Ahorro"
-          value={`${stats.metrics.savingsRate.toFixed(1)}%`}
-          icon={PiggyBank}
-          trend={stats.metrics.savingsRate > 20 ? 'positive' : stats.metrics.savingsRate > 0 ? 'neutral' : 'negative'}
-        />
-        <MetricCard
-          title="Gastos del período"
-          value={fmtMoney(stats.comparison.currentExpenses, C)}
-          icon={Calendar}
-          className="text-blue-600"
-        />
-        <MetricCard
-          title="Gasto Mensual Promedio"
-          value={fmtMoney(stats.metrics.avgMonthlyExpense, C)}
-          icon={Rocket}
-          trend="neutral"
-        />
-        <MetricCard
-          title="Cambio en Ingresos"
-          value={`${stats.comparison.incomeChange >= 0 ? '+' : ''}${stats.comparison.incomeChange.toFixed(1)}%`}
-          icon={TrendingUp}
-          trend={stats.comparison.incomeChange >= 0 ? 'positive' : 'negative'}
-        />
-        <MetricCard
-          title="Cambio en Gastos"
-          value={`${stats.comparison.expensesChange >= 0 ? '+' : ''}${stats.comparison.expensesChange.toFixed(1)}%`}
-          icon={TrendingDown}
-          trend={stats.comparison.expensesChange <= 0 ? 'positive' : 'negative'}
-        />
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        <MetricCard title="Entró" value={fmt0(currentIncome)} note={versus(incomeChange)} onClick={() => openDrill('Lo que entró', effectiveTxs.filter(t => inc(t) > 0))} />
+        <MetricCard title="Salió" value={fmt0(currentExpenses)} note={versus(expensesChange)} onClick={() => openDrill('Lo que salió', effectiveTxs.filter(t => out(t) !== 0))} />
+        <MetricCard title="Diferencia" value={`${diff < 0 ? '−' : '+'}${fmt0(Math.abs(diff))}`} alert={diff < 0}
+          note={diff < 0 ? 'Salió más que lo que entró' : `Ahorraste el ${stats.metrics.savingsRate.toFixed(0)}%`} />
+        <MetricCard title="Gasto promedio" value={fmt0(stats.metrics.avgMonthlyExpense)} note={months > 1 ? `Al mes, en ${months} meses` : 'Un solo mes'} />
       </div>
 
-      {/* Gráficos principales */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Tendencia Mensual */}
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">
-            Tendencia Mensual (6 meses)
-          </h3>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={stats.monthlyTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="month" stroke="#64748b" style={{ fontSize: '12px' }} />
-                <YAxis stroke="#64748b" style={{ fontSize: '12px' }} />
-                <Tooltip content={<ChartTooltip currency={C} />} />
-                <Legend />
-                <Line 
-                  type="monotone" 
-                  dataKey="Ingresos" 
-                  stroke="#10b981" 
-                  strokeWidth={2}
-                  dot={{ fill: '#10b981', r: 4 }}
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="Gastos" 
-                  stroke="#f43f5e" 
-                  strokeWidth={2}
-                  dot={{ fill: '#f43f5e', r: 4 }}
-                />
-                <Line 
-                  type="monotone" 
-                  dataKey="Balance" 
-                  stroke="#3b82f6" 
-                  strokeWidth={2}
-                  dot={{ fill: '#3b82f6', r: 4 }}
-                  strokeDasharray="5 5"
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <ChartCard title={several ? 'Entró y salió por mes' : 'Entró y salió'} note={!several && 'Elige un período más largo para ver la tendencia.'}>
+          <BarChart data={stats.monthlyTrend} barGap={2} maxBarSize={36}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="month" {...axis} />
+            <YAxis {...yAxis} />
+            <Tooltip cursor={{ fill: 'rgba(102,120,110,0.12)' }} content={<ChartTooltip currency={C} />} />
+            <Legend iconType="circle" iconSize={9} />
+            <Bar dataKey="Ingresos" name="Entró" fill={IN} radius={[4, 4, 0, 0]} />
+            <Bar dataKey="Gastos" name="Salió" fill={OUT} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ChartCard>
+
+        <Card className="p-5">
+          <h2 className="text-lg font-bold mb-3">Categorías de gasto</h2>
+          {stats.topCategories.length ? (
+            <ul className="space-y-3">
+              {stats.topCategories.map(c => (
+                <li key={c.name}>
+                  <button type="button" onClick={() => openDrill(c.name, effectiveTxs.filter(t => out(t) !== 0 && categoryLabel(t.Categoría) === c.name))} className="w-full min-h-0! text-left">
+                    <span className="flex justify-between gap-4"><span className="truncate">{c.name}</span><span className="font-semibold whitespace-nowrap">{fmt0(c.value)}<span className="font-normal text-slate-500 ml-2 inline-block w-9 text-right">{Math.round((c.value / currentExpenses) * 100)}%</span></span></span>
+                    <span className="block h-2 mt-1.5 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden"><span className="block h-full rounded-full bg-emerald-600 dark:bg-emerald-400" style={{ width: `${Math.max(1, (c.value / stats.topCategories[0].value) * 100)}%` }} /></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-slate-500">Sin gastos en este período.</p>}
         </Card>
 
-        {/* Top Categorías */}
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">
-            Top Categorías de Gasto
-          </h3>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stats.topCategories} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis type="number" stroke="#64748b" style={{ fontSize: '12px' }} />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  stroke="#64748b"
-                  style={{ fontSize: '10px' }}
-                  width={92}
-                  tickFormatter={(v) => v.length > 13 ? v.slice(0, 12) + '…' : v}
-                />
-                <Tooltip content={<ChartTooltip currency={C} />} />
-                <Bar dataKey="value" radius={[0, 8, 8, 0]}>
-                  {stats.topCategories.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
+        <ChartCard title="Gasto de las últimas 4 semanas">
+          <BarChart data={stats.weeklyData} maxBarSize={56}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="week" {...axis} />
+            <YAxis {...yAxis} />
+            <Tooltip cursor={{ fill: 'rgba(102,120,110,0.12)' }} content={<ChartTooltip currency={C} />} />
+            <Bar dataKey="gastos" name="Salió" fill={OUT} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ChartCard>
 
-        {/* Distribución de Gastos (Pie) */}
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">
-            Distribución de Gastos
-          </h3>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={stats.topCategories}
-                  cx="50%"
-                  cy="45%"
-                  innerRadius={50}
-                  outerRadius={85}
-                  paddingAngle={2}
-                  fill="#8884d8"
-                  dataKey="value"
-                >
-                  {stats.topCategories.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip content={<ChartTooltip currency={C} />} />
-                <Legend iconSize={8} iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
+        {several && (
+          <ChartCard title="Diferencia por mes">
+            <LineChart data={stats.monthlyTrend}>
+              <CartesianGrid vertical={false} />
+              <XAxis dataKey="month" {...axis} />
+              <YAxis {...yAxis} />
+              <Tooltip content={<ChartTooltip currency={C} />} />
+              <Line type="linear" dataKey="Balance" name="Diferencia" stroke={NET} strokeWidth={2.5} dot={{ r: 3.5, fill: NET }} />
+            </LineChart>
+          </ChartCard>
+        )}
 
-        {/* Gastos Semanales */}
-        <Card className="p-6">
-          <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">
-            Gastos por Semana (Últimas 4)
-          </h3>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stats.weeklyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="week" stroke="#64748b" style={{ fontSize: '12px' }} />
-                <YAxis stroke="#64748b" style={{ fontSize: '12px' }} />
-                <Tooltip content={<ChartTooltip currency={C} />} />
-                <Bar dataKey="gastos" fill="#f43f5e" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        {/* Presupuesto vs. Real */}
         {budgetData.length > 0 && (
-          <Card className="p-6 lg:col-span-2">
-            <h3 className="text-lg font-semibold mb-4 text-slate-900 dark:text-white">
-              Presupuesto vs. Gastado (mes actual)
-            </h3>
-            <div className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={budgetData.map(b => ({ name: b.category, Presupuesto: b.limit, Gastado: b.spent }))}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" stroke="#64748b" style={{ fontSize: '12px' }} />
-                  <YAxis stroke="#64748b" style={{ fontSize: '12px' }} />
-                  <Tooltip content={<ChartTooltip currency={C} />} />
-                  <Legend />
-                  <Bar dataKey="Presupuesto" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Gastado" radius={[4, 4, 0, 0]}>
-                    {budgetData.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={entry.status === 'exceeded' ? '#f43f5e' : entry.status === 'warning' ? '#f59e0b' : '#10b981'}
-                      />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </Card>
+          <ChartCard title="Presupuesto y gasto de este mes">
+            <BarChart data={budgetData.map(b => ({ name: categoryLabel(b.category), Presupuesto: b.limit, Gastado: b.spent, status: b.status }))} barGap={2} maxBarSize={36}>
+              <CartesianGrid vertical={false} />
+              <XAxis dataKey="name" {...axis} />
+              <YAxis {...yAxis} />
+              <Tooltip cursor={{ fill: 'rgba(102,120,110,0.12)' }} content={<ChartTooltip currency={C} />} />
+              <Legend iconType="circle" iconSize={9} />
+              <Bar dataKey="Presupuesto" fill="#a9d3b9" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Gastado" fill={IN} radius={[4, 4, 0, 0]}>
+                {budgetData.map(b => <Cell key={b.id} fill={b.status === 'exceeded' ? '#be123c' : IN} />)}
+              </Bar>
+            </BarChart>
+          </ChartCard>
         )}
       </div>
+
+      {cardMetrics.hasCards && (cardMetrics.consumo > 0 || cardMetrics.pagos > 0) && (
+        <CreditCardPanel metrics={cardMetrics} series={cardSeries} totalExpenses={currentExpenses} currency={C} periodLabel={period.label} onDrill={openDrill} />
+      )}
+
+      <div className="hidden md:block"><SankeyFlow transactions={effectiveTxs.filter(t => t.Monto < 0 || !cardNames.includes(t.Cuenta))} /></div>
+
+      <TransactionDrilldown open={!!drill} title={drill?.title || ''} subtitle={period.label} transactions={drill?.txs || []} currency={C} onClose={() => setDrill(null)} />
     </div>
   );
 }
 
-function MetricCard({ title, value, icon: Icon, trend, className }) {
+function ChartCard({ title, note, children }) {
   return (
-    <Card className="p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-1">{title}</p>
-          <p className={cn("text-base sm:text-xl lg:text-2xl font-bold whitespace-nowrap", className)}>
-            {value}
-          </p>
-        </div>
-        <div className={cn(
-          "p-2 rounded-lg",
-          trend === 'positive' ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30" :
-          trend === 'negative' ? "bg-rose-100 text-rose-600 dark:bg-rose-900/30" :
-          "bg-slate-100 text-slate-600 dark:bg-slate-800"
-        )}>
-          <Icon className="w-5 h-5" />
-        </div>
-      </div>
+    <Card className="p-5">
+      <h2 className="text-lg font-bold">{title}</h2>
+      {note && <p className="text-sm text-slate-500 mt-0.5">{note}</p>}
+      <div className="h-[240px] md:h-[280px] mt-4 -ml-2"><ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer></div>
     </Card>
   );
+}
+
+function MetricCard({ title, value, note, alert, onClick }) {
+  const body = (
+    <>
+      <span className="block text-sm text-slate-500">{title}</span>
+      <span className={cn('block text-2xl font-bold tracking-[-0.01em] mt-0.5', alert && 'text-rose-700 dark:text-rose-400')}>{value}</span>
+      <span className="block text-sm text-slate-500 mt-1">{note}</span>
+    </>
+  );
+  const cls = 'glass rounded-2xl p-4 text-left w-full h-full';
+  return onClick ? <button type="button" onClick={onClick} className={cn(cls, 'glass-hover')}>{body}</button> : <div className={cls}>{body}</div>;
 }

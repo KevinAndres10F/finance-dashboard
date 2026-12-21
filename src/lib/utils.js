@@ -7,7 +7,7 @@ export function cn(...inputs) {
 
 /* ─── Currency formatting ──────────────────────────────────────── */
 const CURRENCY_DEFAULTS = {
-  USD: { symbol: '$',  locale: 'en-US' },
+  USD: { symbol: '$',  locale: 'es-EC' },
   EUR: { symbol: '€',  locale: 'es-ES' },
   MXN: { symbol: '$',  locale: 'es-MX' },
   COP: { symbol: '$',  locale: 'es-CO' },
@@ -26,6 +26,7 @@ export function fmtMoney(value, currency = 'USD', { sign = false, decimals = 2 }
   const formatted = Math.abs(n).toLocaleString(cfg.locale, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
+    useGrouping: 'always', // sin esto, 'es' escribe $1900,00 y no $1.900,00
   });
   const prefix = sign ? (n >= 0 ? '+' : '-') : (n < 0 ? '-' : '');
   return `${prefix}${cfg.symbol}${formatted}`;

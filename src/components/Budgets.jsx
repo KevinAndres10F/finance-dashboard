@@ -27,7 +27,7 @@ export function Budgets({ transactions, categories }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Presupuestos</h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
@@ -36,7 +36,7 @@ export function Budgets({ transactions, categories }) {
         </div>
         <Button onClick={() => setIsModalOpen(true)} className="gap-2">
           <Plus className="w-4 h-4" />
-          Nuevo Presupuesto
+          Nuevo presupuesto
         </Button>
       </div>
 
@@ -68,7 +68,7 @@ export function Budgets({ transactions, categories }) {
                 </div>
                 <button
                   onClick={() => removeBudget(budget.id)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-100"
+                  aria-label={`Quitar presupuesto de ${budget.category}`} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-100"
                 >
                   <X className="w-4 h-4" />
                 </button>

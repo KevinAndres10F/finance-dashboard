@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { supabase, isAuthError } from '../lib/supabase';
 import { saveSynced } from '../lib/sync';
+import { txTitle } from '../lib/labels';
 
 const KEY = 'finance-category-rules';
 
@@ -128,9 +129,9 @@ export function useCategoryRules(transactions = []) {
   const ruleSuggestions = useMemo(() => {
     const buckets = {};
     for (const t of transactions) {
-      const desc = String(t.Descripción || '').toLowerCase().trim();
+      const desc = txTitle(t).toLowerCase(); // el comercio, no el texto genérico del banco
       const cat = t.Categoría;
-      if (!desc || !cat || cat === 'Otros' || cat === 'Por Clasificar') continue;
+      if (!desc || !cat || cat === 'Otros' || cat === 'Por Clasificar' || t.es_traspaso) continue;
       const word = desc.split(/\s+/)[0];
       if (word.length < 3) continue;
       const k = `${word}|${cat}`;

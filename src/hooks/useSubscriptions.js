@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { fechaLocal } from '../lib/utils';
+import { txTitle } from '../lib/labels';
 import { isInternalMovement } from '../lib/cards';
 import { saveSynced } from '../lib/sync';
 
@@ -27,8 +27,9 @@ export function useSubscriptions(transactions = [], cardNames = []) {
       if (!isExpense) continue;
       // Un pago de tarjeta es recurrente pero no es una suscripcion
       if (isInternalMovement(t, cardNames)) continue;
-      const desc = String(t.Descripción || '').trim().toLowerCase();
-      if (!desc) continue;
+      // El comercio, no la descripción: todos los consumos traen el mismo texto del banco
+      const desc = txTitle(t).toLowerCase();
+      if (desc === 'transferencia' || desc === 'movimiento') continue;
       if (!groups[desc]) groups[desc] = [];
       groups[desc].push({ amount: Math.abs(Number(t.Monto || 0)), date: t.Fecha, category: t.Categoría });
     }
