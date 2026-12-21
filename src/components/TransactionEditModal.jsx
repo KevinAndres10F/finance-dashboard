@@ -31,11 +31,11 @@ export function TransactionEditModal({ tx, idx, meta, categories, onClose, onSav
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="glass w-full max-w-md rounded-2xl overflow-hidden max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b border-white/30 dark:border-white/10 sticky top-0 glass z-10">
-          <h3 className="text-lg font-semibold">Editar transacción</h3>
-          <button onClick={onClose}><X className="w-5 h-5 text-slate-400 hover:text-slate-700" /></button>
+    <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-end sm:items-center justify-center sm:p-4">
+      <div className="glass w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+        <div className="flex items-center justify-between p-6 border-b line sticky top-0 bg-(--surface) z-10">
+          <h3 className="text-lg font-semibold">Editar movimiento</h3>
+          <button type="button" onClick={onClose} aria-label="Cerrar"><X className="w-5 h-5 text-slate-400 hover:text-slate-700" /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-4">
           {!isLocal && (
@@ -111,7 +111,7 @@ export function TransactionEditModal({ tx, idx, meta, categories, onClose, onSav
 
           <div className="flex gap-2 pt-2">
             <Button type="submit" className="flex-1">Guardar</Button>
-            <Button type="button" variant="danger" onClick={() => { if (confirm('¿Eliminar transacción?')) onDelete(); }} className="gap-1.5">
+            <Button type="button" variant="danger" onClick={() => { if (confirm('¿Eliminar este movimiento?')) onDelete(); }} className="gap-1.5">
               <Trash2 className="w-4 h-4" />
             </Button>
           </div>

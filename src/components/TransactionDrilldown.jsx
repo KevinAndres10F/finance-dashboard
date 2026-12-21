@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, TrendingUp, TrendingDown, Download, ArrowUpDown, Repeat } from 'lucide-react';
-import { cn, fmtMoney } from '../lib/utils';
+import { X, Download, ArrowUpDown } from 'lucide-react';
+import { fechaLocal, fmtMoney } from '../lib/utils';
+import { categoryLabel, shortDay, txTitle } from '../lib/labels';
 
 /**
  * Panel lateral con el detalle de las transacciones detrás de una métrica.
@@ -57,7 +58,7 @@ export function TransactionDrilldown({ open, title, subtitle, transactions = [],
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50"
+            className="fixed inset-0 bg-slate-900/50 z-50"
           />
           <motion.aside
             initial={{ x: '100%' }}
@@ -86,7 +87,7 @@ export function TransactionDrilldown({ open, title, subtitle, transactions = [],
                   {fmtMoney(total, currency)}
                 </p>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {transactions.length} transacci{transactions.length === 1 ? 'ón' : 'ones'}
+                  {transactions.length} movimiento{transactions.length === 1 ? '' : 's'}
                 </span>
               </div>
 
@@ -114,7 +115,7 @@ export function TransactionDrilldown({ open, title, subtitle, transactions = [],
             <div className="flex-1 overflow-y-auto px-2 py-1">
               {sorted.length === 0 ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400 text-center py-12">
-                  Sin transacciones en este grupo
+                  Sin movimientos en este grupo
                 </p>
               ) : (
                 <div className="divide-y divide-slate-100/80 dark:divide-slate-700/40">
@@ -130,33 +131,17 @@ export function TransactionDrilldown({ open, title, subtitle, transactions = [],
 }
 
 function DrilldownRow({ tx, currency }) {
-  const isExpense = tx.Tipo === 'Gasto' || tx.Monto < 0;
+  const n = Number(tx.Monto) || 0;
   return (
-    <div className="flex items-center gap-3 px-3 py-2.5">
-      <div className={cn('w-8 h-8 rounded-xl flex items-center justify-center shrink-0',
-        isExpense ? 'bg-rose-50 dark:bg-rose-900/30 text-rose-500' : 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-500'
-      )}>
-        {isExpense ? <TrendingDown className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
+    <div className="flex items-center justify-between gap-4 px-3 py-3">
+      <div className="min-w-0">
+        <p className="font-medium truncate">{txTitle(tx)}</p>
+        <p className="text-sm text-slate-500 truncate">
+          {[shortDay(tx.Fecha, fechaLocal(new Date())), categoryLabel(tx.Categoría).toLowerCase(), tx.Cuenta].filter(Boolean).join(', ')}
+        </p>
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{tx.Descripción || '—'}</p>
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-          <span className="truncate">{tx.Categoría}</span>
-          <span>·</span>
-          <span className="whitespace-nowrap">{tx.Fecha}</span>
-          {tx.Cuenta && <><span>·</span><span className="truncate">{tx.Cuenta}</span></>}
-          {tx.es_traspaso && (
-            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
-              <Repeat className="w-2.5 h-2.5" />
-              {tx.traspaso_contraparte ? `→ ${tx.traspaso_contraparte}` : 'sin confirmar'}
-            </span>
-          )}
-        </div>
-      </div>
-      <span className={cn('text-sm font-bold shrink-0 tabular-nums whitespace-nowrap',
-        isExpense ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
-      )}>
-        {isExpense ? '-' : '+'}{fmtMoney(Math.abs(tx.Monto), currency)}
+      <span className={`font-semibold whitespace-nowrap shrink-0 ${n > 0 ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
+        {n > 0 ? '+' : ''}{fmtMoney(Math.abs(n), currency)}
       </span>
     </div>
   );

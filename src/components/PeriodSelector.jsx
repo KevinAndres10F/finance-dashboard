@@ -1,7 +1,6 @@
-import { CalendarRange } from 'lucide-react';
 import { mesLocal } from '../lib/utils';
 
-const selectCls = "h-9 px-2.5 rounded-xl text-xs font-medium bg-white/85 dark:bg-slate-800/75 border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-400/40 transition-all";
+const selectCls = "h-11 min-w-0 w-full sm:w-auto px-3 rounded-xl text-[15px] font-medium bg-(--surface) border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200";
 
 /**
  * Selector de período: presets (meses, últimos N, años completos, todo)
@@ -13,11 +12,6 @@ export function PeriodSelector({ periods, selection, onChange, resolved }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-        <CalendarRange className="w-4 h-4" />
-        <span className="text-xs font-medium hidden sm:inline">Período</span>
-      </div>
-
       <select
         value={selection?.id || 'current-month'}
         onChange={(e) => {
@@ -36,7 +30,7 @@ export function PeriodSelector({ periods, selection, onChange, resolved }) {
       </select>
 
       {isCustom && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 w-full sm:w-auto">
           <input
             type="month"
             max={maxMonth}
@@ -57,11 +51,6 @@ export function PeriodSelector({ periods, selection, onChange, resolved }) {
         </div>
       )}
 
-      {!isCustom && resolved?.start && (
-        <span className="text-[11px] text-slate-400 dark:text-slate-500 hidden md:inline">
-          {resolved.start === resolved.end ? resolved.start : `${resolved.start} → ${resolved.end}`}
-        </span>
-      )}
     </div>
   );
 }

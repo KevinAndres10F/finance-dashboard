@@ -2,9 +2,18 @@ import { useMemo } from 'react';
 import { Card } from './ui/Card';
 import { useSettings } from '../hooks/useSettings';
 import { fmtMoney, cn, mesLocal } from '../lib/utils';
+import { categoryLabel } from '../lib/labels';
 import { GitMerge } from 'lucide-react';
 
-const COLORS = ['#10b981', '#06b6d4', '#6366f1', '#8b5cf6', '#ec4899', '#f59e0b', '#84cc16', '#f43f5e', '#64748b'];
+const COLORS = ['#1f7a45'];
+const OUT_COLOR = '#d08a00';
+
+/** Las categorías de menos del 3% van juntas: por separado sus textos se encimaban. */
+function groupSmall(entries, total) {
+  const big = entries.filter(([, v]) => v / total >= 0.03);
+  const rest = entries.slice(big.length).reduce((a, [, v]) => a + v, 0);
+  return rest > 0 ? [...big, ['Otras', rest]] : big;
+}
 
 /**
  * Sankey simple en SVG: dos columnas (Ingresos por fuente → Hub → Categorías de gasto / Ahorro).
@@ -28,7 +37,7 @@ export function SankeyFlow({ transactions }) {
         incomeBySrc[src] = (incomeBySrc[src] || 0) + amount;
         totalIncome += amount;
       } else {
-        const cat = t.Categoría || 'Otros';
+        const cat = categoryLabel(t.Categoría);
         expenseByCat[cat] = (expenseByCat[cat] || 0) + amount;
         totalExpense += amount;
       }
@@ -37,7 +46,7 @@ export function SankeyFlow({ transactions }) {
     const savings = Math.max(0, totalIncome - totalExpense);
     return {
       incomes: Object.entries(incomeBySrc).sort((a, b) => b[1] - a[1]),
-      expenses: Object.entries(expenseByCat).sort((a, b) => b[1] - a[1]),
+      expenses: groupSmall(Object.entries(expenseByCat).sort((a, b) => b[1] - a[1]), totalExpense),
       totalIncome, totalExpense, savings,
     };
   }, [transactions]);
@@ -62,7 +71,7 @@ export function SankeyFlow({ transactions }) {
       const h = (value / total) * (H - 60);
       const prev = acc[acc.length - 1];
       const y = prev ? prev.y + prev.h + 4 : 30;
-      acc.push({ name, value, y, h, color: COLORS[(i + colorOffset) % COLORS.length] });
+      acc.push({ name, value, y, h, color: colorOffset ? OUT_COLOR : COLORS[i % COLORS.length] });
       return acc;
     }, []);
 
@@ -97,7 +106,7 @@ export function SankeyFlow({ transactions }) {
     <Card className="p-5">
       <div className="flex items-center gap-2 mb-4">
         <GitMerge className="w-4 h-4 text-indigo-500" />
-        <h3 className="text-base font-semibold">Flujo de dinero · este mes</h3>
+        <h3 className="text-base font-semibold">Flujo de dinero este mes</h3>
         <span className="ml-auto text-xs text-slate-400">
           Ahorro: <span className={cn('font-bold', data.savings > 0 ? 'text-emerald-600' : 'text-rose-600')}>
             {fmtMoney(data.savings, settings.currency)}
@@ -132,7 +141,7 @@ export function SankeyFlow({ transactions }) {
           ))}
 
           {/* Hub */}
-          <rect x={hubX} y={30} width={hubW} height={H - 60} fill="#6366f1" fillOpacity="0.85" rx="4" />
+          <rect x={hubX} y={30} width={hubW} height={H - 60} fill="#024a20" rx="4" />
           <text x={hubX + hubW / 2} y={H / 2} textAnchor="middle" fontSize="10" fontWeight="bold" fill="white">
             Total
           </text>

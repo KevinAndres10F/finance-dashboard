@@ -10,7 +10,7 @@ import { useGamification } from './hooks/useGamification';
 import { Card } from './components/ui/Card';
 import { Button } from './components/ui/Button';
 import { Input } from './components/ui/Input';
-import { Sidebar } from './components/Sidebar';
+import { Navigation } from './components/Navigation';
 import { Statistics } from './components/Statistics';
 import { TransactionList } from './components/TransactionList';
 import { Budgets } from './components/Budgets';
@@ -26,8 +26,8 @@ import { Goals } from './components/Goals';
 import { Subscriptions } from './components/Subscriptions';
 import { Settings as SettingsView } from './components/Settings';
 import {
-  Wallet, Plus, X, DollarSign, Target, BarChart3, ListTodo,
-  Trophy, Link, Repeat, PiggyBank, Settings as SettingsIcon, Sparkles
+  X, DollarSign, Target, List, ChartNoAxesColumn, ChartLine,
+  Trophy, Link, Repeat, PiggyBank, Settings as SettingsIcon, Sparkles, Flag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn, fechaLocal } from './lib/utils';
@@ -92,7 +92,8 @@ function FinanceApp({ session, signOut }) {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [tabOptions, setTabOptions] = useState(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
     const saved = localStorage.getItem('darkMode');
     return saved ? JSON.parse(saved) : false;
@@ -124,21 +125,30 @@ function FinanceApp({ session, signOut }) {
     }
   }, [formData.Descripción, isCustomCategory, rules]);
 
-  const tabs = [
-    { id: 'overview',      label: 'Resumen',       icon: Wallet },
-    { id: 'transactions',  label: 'Transacciones', icon: ListTodo },
-    { id: 'statistics',    label: 'Estadísticas',  icon: BarChart3 },
-    { id: 'budgets',       label: 'Presupuestos',  icon: Target },
-    { id: 'wealth',        label: 'Patrimonio',    icon: PiggyBank },
-    { id: 'goals',         label: 'Objetivos',     icon: Sparkles },
-    { id: 'subscriptions', label: 'Recurrentes',   icon: Repeat },
-    { id: 'gamification',  label: 'Logros',        icon: Trophy },
-    { id: 'connections',   label: 'Conexiones',    icon: Link },
-    { id: 'settings',      label: 'Ajustes',       icon: SettingsIcon },
+  // El primer grupo es lo de todos los días: es el que va en la barra del teléfono
+  const groups = [
+    [
+      { id: 'overview',      label: 'Resumen',      icon: ChartNoAxesColumn },
+      { id: 'transactions',  label: 'Movimientos',  icon: List },
+      { id: 'statistics',    label: 'Estadísticas', icon: ChartLine },
+    ],
+    [
+      { id: 'budgets',       label: 'Presupuestos', icon: Target },
+      { id: 'subscriptions', label: 'Recurrentes',  icon: Repeat },
+      { id: 'goals',         label: 'Objetivos',    icon: Flag },
+      { id: 'wealth',        label: 'Patrimonio',   icon: PiggyBank },
+    ],
+    [
+      { id: 'gamification',  label: 'Logros',       icon: Trophy },
+      { id: 'connections',   label: 'Conexiones',   icon: Link },
+      { id: 'settings',      label: 'Ajustes',      icon: SettingsIcon },
+    ],
   ];
 
-  const handleTabChange = (tab) => {
+  const handleTabChange = (tab, options = null) => {
     setActiveTab(tab);
+    setTabOptions(options);
+    window.scrollTo(0, 0);
     gamification.visitSection(tab);
   };
 
@@ -209,12 +219,12 @@ function FinanceApp({ session, signOut }) {
 
   return (
     <div className="app-bg text-slate-900 dark:text-white font-sans transition-colors min-h-screen">
-      <Sidebar
-        tabs={tabs}
+      <Navigation
+        groups={groups}
         activeTab={activeTab}
         onTabChange={handleTabChange}
-        currency={settings.currency}
-        streak={gamification.streak}
+        moreOpen={moreOpen}
+        onMoreToggle={setMoreOpen}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode(!darkMode)}
         authEnabled={settings.authEnabled}
@@ -222,11 +232,9 @@ function FinanceApp({ session, signOut }) {
         onLogout={signOut}
         userEmail={session?.user?.email}
         onNewTransaction={readOnly ? undefined : () => setIsModalOpen(true)}
-        drawerOpen={drawerOpen}
-        onDrawerToggle={setDrawerOpen}
       />
 
-      <div className="md:ml-64">
+      <div className="md:ml-[92px] lg:ml-60">
         <BudgetAlertBanner budgetsInWarning={budgetsInWarning} budgetsExceeded={budgetsExceeded} />
         {readOnly && (
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
@@ -236,28 +244,14 @@ function FinanceApp({ session, signOut }) {
           </div>
         )}
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 pb-24 md:pb-12 space-y-6">
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 md:pt-6 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-12">
           {error && (
             <p role="alert" className="text-sm text-rose-700 dark:text-rose-400 bg-rose-50/80 dark:bg-rose-900/20 border border-rose-200/60 dark:border-rose-700/30 rounded-xl px-3 py-2">
               No se pudieron cargar los movimientos: {error}
             </p>
           )}
-          {activeTab === 'overview' && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {lastUpdated
-                ? `En vivo · actualizado a las ${lastUpdated.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}`
-                : loading ? 'Cargando movimientos…' : 'Sin conexión'}
-            </p>
-          )}
-          <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.18 }}
-          >
-            {activeTab === 'overview' && <Dashboard transactions={transactions} budgetData={budgetData} categoryColorMap={rules.colorMap} excludeTransfers={excludeTransfers} onToggleExcludeTransfers={toggleExcludeTransfers} />}
+          <div key={activeTab}>
+            {activeTab === 'overview' && <Dashboard transactions={transactions} budgetData={budgetData} lastUpdated={lastUpdated} loading={loading} onNavigate={handleTabChange} />}
             {activeTab === 'transactions' && (
               <TransactionList
                 transactions={transactions}
@@ -266,9 +260,10 @@ function FinanceApp({ session, signOut }) {
                 updateTransaction={updateTransaction}
                 deleteTransaction={deleteTransaction}
                 reviewCount={reviewCount}
+                initialUncategorized={!!tabOptions?.uncategorized}
               />
             )}
-            {activeTab === 'statistics' && <Statistics transactions={transactions} budgetData={budgetData} categoryColorMap={rules.colorMap} excludeTransfers={excludeTransfers} onToggleExcludeTransfers={toggleExcludeTransfers} />}
+            {activeTab === 'statistics' && <Statistics transactions={transactions} budgetData={budgetData} excludeTransfers={excludeTransfers} onToggleExcludeTransfers={toggleExcludeTransfers} />}
             {activeTab === 'budgets' && <Budgets transactions={transactions} categories={categories} />}
             {activeTab === 'wealth' && <WealthHub />}
             {activeTab === 'goals' && <Goals />}
@@ -291,8 +286,7 @@ function FinanceApp({ session, signOut }) {
                 importTransactions={importTransactions}
               />
             )}
-          </motion.div>
-        </AnimatePresence>
+          </div>
         </main>
       </div>
 
@@ -304,19 +298,19 @@ function FinanceApp({ session, signOut }) {
             <motion.div
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               onClick={() => setIsModalOpen(false)}
-              className="fixed inset-0 bg-slate-900/20 backdrop-blur-sm z-50"
+              className="fixed inset-0 bg-slate-900/50 z-50"
             />
             <motion.div
-              initial={{ opacity: 0, y: 40, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 40, scale: 0.96 }}
-              transition={{ type: 'spring', bounce: 0.25, duration: 0.4 }}
-              className="fixed inset-0 flex items-center justify-center z-50 p-4 pointer-events-none"
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 40 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 flex items-end sm:items-center justify-center z-50 sm:p-4 pointer-events-none"
             >
-              <div className="glass w-full max-w-md rounded-2xl pointer-events-auto overflow-hidden max-h-[92vh] overflow-y-auto">
-                <div className="flex items-center justify-between p-6 border-b border-white/30 dark:border-white/10 sticky top-0 glass z-10">
-                  <h3 className="text-lg font-semibold">Nueva Transacción</h3>
-                  <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-100">
+              <div className="glass w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl pointer-events-auto max-h-[92dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+                <div className="flex items-center justify-between p-6 border-b line sticky top-0 bg-(--surface) z-10">
+                  <h3 className="text-lg font-semibold">Nuevo movimiento</h3>
+                  <button onClick={() => setIsModalOpen(false)} aria-label="Cerrar" className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-100">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -397,7 +391,7 @@ function FinanceApp({ session, signOut }) {
                               setFormData(prev => ({ ...prev, Categoría: '' }));
                             } else handleInputChange(e);
                           }}
-                          className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400">
+                          className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-(--surface) px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400">
                           {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
                           <option value="__NEW__" className="font-semibold text-indigo-600">+ Nueva Categoría...</option>
                         </select>
@@ -406,7 +400,7 @@ function FinanceApp({ session, signOut }) {
                     <div className="space-y-2">
                       <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Cuenta</label>
                       <select name="Cuenta" value={formData.Cuenta} onChange={handleInputChange}
-                        className="w-full h-10 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-700 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400">
+                        className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-(--surface) px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-400">
                         {accountNames.map(name => <option key={name}>{name}</option>)}
                       </select>
                     </div>
@@ -414,13 +408,13 @@ function FinanceApp({ session, signOut }) {
 
                   <div className="pt-4">
                     <Button type="submit" className="w-full" disabled={submitStatus === 'loading'}>
-                      {submitStatus === 'loading' ? 'Guardando...' : 'Guardar Transacción'}
+                      {submitStatus === 'loading' ? 'Guardando…' : 'Guardar movimiento'}
                     </Button>
                     {submitStatus === 'success' && (
-                      <p className="text-center text-emerald-600 dark:text-emerald-400 text-sm mt-2">¡Guardado con éxito!</p>
+                      <p className="text-center text-emerald-600 dark:text-emerald-400 text-sm mt-2">Movimiento guardado</p>
                     )}
                     {submitStatus === 'error' && (
-                      <p className="text-center text-rose-600 dark:text-rose-400 text-sm mt-2">Error al guardar.</p>
+                      <p className="text-center text-rose-600 dark:text-rose-400 text-sm mt-2">No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.</p>
                     )}
                   </div>
                 </form>

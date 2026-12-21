@@ -2,11 +2,13 @@ import { useState, useMemo } from 'react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
-import {
-  TrendingDown, TrendingUp, Search, Filter, Download, X, ChevronLeft, ChevronRight,
-  Edit2, Tag as TagIcon, CheckCircle2, StickyNote, AlertCircle, Repeat
-} from 'lucide-react';
-import { cn, fmtMoney, parseMotivos } from '../lib/utils';
+import { Amount } from './Dashboard';
+import { Search, SlidersHorizontal, Download, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn, fechaLocal, fmtMoney, parseMotivos } from '../lib/utils';
+import { UNCATEGORIZED, categoryLabel, dayLabel, txTitle } from '../lib/labels';
+import { isInternalMovement } from '../lib/cards';
+import { moneyIn, moneyOut } from '../lib/pulse';
+import { useCardNames } from '../hooks/useCardNames';
 import { useSettings } from '../hooks/useSettings';
 import { useTransactionMeta } from '../hooks/useTransactionMeta';
 import { usePeriod } from '../hooks/usePeriod';
@@ -14,9 +16,12 @@ import { PeriodSelector } from './PeriodSelector';
 import { addMonthsKey, monthsBetween } from '../lib/period';
 import { TransactionEditModal } from './TransactionEditModal';
 
-const selectCls = "h-9 px-3 rounded-xl text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-slate-400/50 bg-white/85 dark:bg-slate-800/75 backdrop-blur-sm border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-slate-200";
+const selectCls = "h-11 px-3 rounded-xl text-sm bg-(--surface) border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200";
+const PAGE = 60;
 
-export function TransactionList({ transactions, categories, categoryNames = [], updateTransaction, deleteTransaction, reviewCount = 0 }) {
+const needsCategory = (t, cardNames) => (t.Categoría || UNCATEGORIZED) === UNCATEGORIZED && !isInternalMovement(t, cardNames);
+
+export function TransactionList({ transactions, categories, categoryNames = [], updateTransaction, deleteTransaction, reviewCount = 0, initialUncategorized = false }) {
   const { settings } = useSettings();
   const txMeta = useTransactionMeta();
 
@@ -28,7 +33,11 @@ export function TransactionList({ transactions, categories, categoryNames = [], 
   const [filterTag,      setFilterTag]      = useState('all');
   const [filterReviewed,  setFilterReviewed]  = useState('all');
   const [filterRevision,  setFilterRevision]  = useState('all');
+  const [onlyPending,     setOnlyPending]     = useState(initialUncategorized);
   const [showFilters,     setShowFilters]     = useState(false);
+  const [shown,           setShown]           = useState(PAGE);
+  const cardNames = useCardNames(transactions);
+  const today = fechaLocal(new Date());
   const [editing,         setEditing]         = useState(null);
 
   const allCats = useMemo(() => {
@@ -61,11 +70,12 @@ export function TransactionList({ transactions, categories, categoryNames = [], 
       .filter(({ t, meta }) => {
         if (searchTerm) {
           const s = searchTerm.toLowerCase();
-          const inText = t.Descripción?.toLowerCase().includes(s) || t.Categoría?.toLowerCase().includes(s);
+          const inText = [t.Descripción, t.Comercio, t.Categoría, txTitle(t)].some(x => x?.toLowerCase().includes(s));
           const inNotes = meta.notes?.toLowerCase().includes(s);
           const inTags = meta.tags?.some(tag => tag.toLowerCase().includes(s));
           if (!inText && !inNotes && !inTags) return false;
         }
+        if (onlyPending && !needsCategory(t, cardNames)) return false;
         if (filterCategory !== 'all' && t.Categoría !== filterCategory) return false;
         if (filterType !== 'all' && t.Tipo !== filterType) return false;
         if (filterTag !== 'all' && !meta.tags?.includes(filterTag)) return false;
@@ -76,15 +86,34 @@ export function TransactionList({ transactions, categories, categoryNames = [], 
         return true;
       })
       .sort((a, b) => (b.t.Fecha || '').localeCompare(a.t.Fecha || ''));
-  }, [indexed, searchTerm, filterCategory, filterType, filterTag, filterReviewed, filterRevision]);
+  }, [indexed, cardNames, searchTerm, onlyPending, filterCategory, filterType, filterTag, filterReviewed, filterRevision]);
 
+  // Entró y salió de verdad: los traspasos y pagos de tarjeta no suman
   const periodSummary = useMemo(() => {
-    const income   = filtered.filter(({ t }) => t.Tipo === 'Ingreso' || t.Monto > 0)
-      .reduce((a, { t }) => a + Math.abs(Number(t.Monto)), 0);
-    const expenses = filtered.filter(({ t }) => t.Tipo === 'Gasto' || t.Monto < 0)
-      .reduce((a, { t }) => a + Math.abs(Number(t.Monto)), 0);
-    return { income, expenses, balance: income - expenses };
-  }, [filtered]);
+    let income = 0, expenses = 0;
+    for (const { t } of filtered) {
+      income += moneyIn(t, cardNames);
+      expenses += moneyOut(t, cardNames);
+    }
+    return { income, expenses };
+  }, [filtered, cardNames]);
+
+  const pendingCount = useMemo(
+    () => indexed.filter(({ t }) => needsCategory(t, cardNames)).length,
+    [indexed, cardNames]
+  );
+
+  const days = useMemo(() => {
+    const map = new Map();
+    for (const item of filtered.slice(0, shown)) {
+      if (!map.has(item.t.Fecha)) map.set(item.t.Fecha, []);
+      map.get(item.t.Fecha).push(item);
+    }
+    return [...map.entries()].map(([date, items]) => ({
+      date, items,
+      spent: items.reduce((a, { t }) => a + moneyOut(t, cardNames), 0),
+    }));
+  }, [filtered, shown, cardNames]);
 
   // Desplaza el período completo hacia atrás/adelante (1 mes → mes anterior,
   // 3 meses → los 3 anteriores). Solo aplica a períodos acotados.
@@ -115,131 +144,107 @@ export function TransactionList({ transactions, categories, categoryNames = [], 
 
   const clearFilters = () => {
     setSearchTerm(''); setFilterCategory('all'); setFilterType('all');
-    setFilterTag('all'); setFilterReviewed('all'); setFilterRevision('all');
+    setFilterTag('all'); setFilterReviewed('all'); setFilterRevision('all'); setOnlyPending(false);
   };
 
-  const hasSecondary = searchTerm || filterCategory !== 'all' || filterType !== 'all'
+  const activeFilters = [filterCategory, filterType, filterTag, filterReviewed].filter(v => v !== 'all').length;
+  const hasSecondary = onlyPending || searchTerm || filterCategory !== 'all' || filterType !== 'all'
     || filterTag !== 'all' || filterReviewed !== 'all' || filterRevision !== 'all';
   const periodLabel = period.label;
 
+  const navBtn = 'h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-(--surface) disabled:opacity-40';
+  const chip = (on) => cn('h-11 px-4 rounded-full border text-[15px] font-semibold whitespace-nowrap transition-colors',
+    on ? 'bg-brand border-brand text-white dark:bg-brand-soft dark:border-brand-soft dark:text-brand' : 'bg-(--surface) border-slate-300 dark:border-slate-700');
+
   return (
-    <div className="space-y-4">
-      <Card className="p-4">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => navigatePeriod(-1)}
-              disabled={!canNavigate}
-              aria-label="Período anterior"
-              className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-slate-800/75 backdrop-blur-sm text-slate-600 dark:text-slate-400 hover:bg-white/90 dark:hover:bg-slate-700/70 disabled:opacity-30 transition-all">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <PeriodSelector periods={periods} selection={selection} onChange={setSelection} resolved={period} />
-            <button onClick={() => navigatePeriod(1)}
-              disabled={!canNavigate}
-              aria-label="Período siguiente"
-              className="h-9 w-9 flex items-center justify-center rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-slate-800/75 backdrop-blur-sm text-slate-600 dark:text-slate-400 hover:bg-white/90 dark:hover:bg-slate-700/70 disabled:opacity-30 transition-all">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <div className="flex items-center gap-2 ml-auto">
-              {reviewCount > 0 && (
-                <Button variant={filterRevision === 'yes' ? 'secondary' : 'outline'} size="sm"
-                  onClick={() => setFilterRevision(filterRevision === 'yes' ? 'all' : 'yes')}
-                  className="gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-500" />
-                  <span className="hidden sm:inline">Por revisar</span>
-                  <span className="text-xs font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 px-1.5 py-0.5 rounded-full">{reviewCount}</span>
-                </Button>
-              )}
-              <Button variant="outline" size="sm" onClick={() => setShowFilters(!showFilters)}
-                className={cn('gap-1.5', showFilters && 'bg-slate-100/80 dark:bg-slate-700/60')}>
-                <Filter className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Filtros</span>
-                {hasSecondary && <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />}
-              </Button>
-              <Button variant="outline" size="sm" onClick={exportToCSV} title="Exportar CSV">
-                <Download className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          </div>
+    <div className="space-y-5 max-w-4xl">
+      <h1 className="text-[28px] md:text-3xl font-bold tracking-[-0.02em]">Movimientos</h1>
 
-          {showFilters && (
-            <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200/80 dark:border-white/15">
-              <div className="relative flex-1 min-w-48">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <Input placeholder="Buscar texto, categoría, tag o nota..." value={searchTerm}
-                       onChange={e => setSearchTerm(e.target.value)} className="pl-9" />
-              </div>
-              <select value={filterType} onChange={e => setFilterType(e.target.value)} className={selectCls}>
-                <option value="all">Todos los tipos</option>
-                <option value="Ingreso">Ingresos</option>
-                <option value="Gasto">Gastos</option>
-              </select>
-              <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className={selectCls}>
-                <option value="all">Todas las categorías</option>
-                {allCats.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              {allTags.length > 0 && (
-                <select value={filterTag} onChange={e => setFilterTag(e.target.value)} className={selectCls}>
-                  <option value="all">Todos los tags</option>
-                  {allTags.map(t => <option key={t} value={t}>#{t}</option>)}
-                </select>
-              )}
-              <select value={filterReviewed} onChange={e => setFilterReviewed(e.target.value)} className={selectCls}>
-                <option value="all">Todas</option>
-                <option value="yes">Solo revisadas</option>
-                <option value="no">Sin revisar</option>
-              </select>
-              {hasSecondary && (
-                <Button variant="ghost" size="sm" onClick={clearFilters} className="text-slate-500 gap-1">
-                  <X className="w-3.5 h-3.5" /> Limpiar
-                </Button>
-              )}
-            </div>
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-slate-500" aria-hidden="true" />
+            <Input type="search" aria-label="Buscar" placeholder="Buscar comercio, categoría o nota" value={searchTerm}
+              onChange={e => { setSearchTerm(e.target.value); setShown(PAGE); }} className="h-12 pl-11 text-base" />
+          </div>
+          <div className="flex items-start gap-2">
+            <button type="button" onClick={() => navigatePeriod(-1)} disabled={!canNavigate} aria-label="Período anterior" className={navBtn}><ChevronLeft className="w-5 h-5" /></button>
+            <div className="flex-1 min-w-0"><PeriodSelector periods={periods} selection={selection} onChange={(v) => { setSelection(v); setShown(PAGE); }} resolved={period} /></div>
+            <button type="button" onClick={() => navigatePeriod(1)} disabled={!canNavigate} aria-label="Período siguiente" className={navBtn}><ChevronRight className="w-5 h-5" /></button>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0 py-0.5">
+          <button type="button" aria-pressed={!onlyPending && filterRevision === 'all'} onClick={() => { setOnlyPending(false); setFilterRevision('all'); }} className={chip(!onlyPending && filterRevision === 'all')}>Todos</button>
+          <button type="button" aria-pressed={onlyPending} onClick={() => setOnlyPending(v => !v)} className={chip(onlyPending)}>Sin clasificar{pendingCount > 0 && ` (${pendingCount})`}</button>
+          {reviewCount > 0 && (
+            <button type="button" aria-pressed={filterRevision === 'yes'} onClick={() => setFilterRevision(filterRevision === 'yes' ? 'all' : 'yes')} className={chip(filterRevision === 'yes')}>Por revisar ({reviewCount})</button>
           )}
+          <button type="button" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)} aria-label="Filtros" className={cn(chip(activeFilters > 0), 'shrink-0 px-3 sm:px-4 inline-flex items-center gap-2 ml-auto')}>
+            <SlidersHorizontal className="w-[18px] h-[18px]" aria-hidden="true" /><span className="hidden sm:inline">Filtros</span>{activeFilters > 0 && <span>{activeFilters}</span>}
+          </button>
+          <button type="button" onClick={exportToCSV} aria-label="Descargar CSV" className={cn(navBtn, 'hidden! sm:inline-flex!')}><Download className="w-[18px] h-[18px]" /></button>
         </div>
-      </Card>
 
-      {filtered.length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Ingresos', value: periodSummary.income,  cls: 'text-emerald-700 dark:text-emerald-400' },
-            { label: 'Gastos',   value: periodSummary.expenses, cls: 'text-rose-700 dark:text-rose-400' },
-            { label: 'Balance',  value: periodSummary.balance,  cls: periodSummary.balance >= 0 ? 'text-indigo-700 dark:text-indigo-400' : 'text-rose-700 dark:text-rose-400' },
-          ].map(({ label, value, cls }) => (
-            <Card key={label} className="p-2.5 sm:p-3 text-center">
-              <p className="text-xs text-slate-600 dark:text-slate-300 mb-0.5">{label}</p>
-              <p className={cn('text-sm sm:text-lg font-bold break-words', cls)}>{fmtMoney(value, settings.currency, { sign: label === 'Balance' })}</p>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      <Card className="p-0 overflow-hidden">
-        {filtered.length === 0 ? (
-          <div className="p-12 text-center">
-            <p className="text-slate-600 dark:text-slate-300 font-medium">
-              {hasSecondary ? 'Sin resultados con esos filtros' : `Sin transacciones en ${periodLabel}`}
-            </p>
-            {hasSecondary && (
-              <button onClick={clearFilters} className="text-xs text-indigo-500 hover:underline mt-1">
-                Limpiar filtros adicionales
-              </button>
+        {showFilters && (
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:flex md:flex-wrap gap-2">
+            <select aria-label="Tipo" value={filterType} onChange={e => setFilterType(e.target.value)} className={selectCls}>
+              <option value="all">Entradas y salidas</option>
+              <option value="Ingreso">Solo lo que entró</option>
+              <option value="Gasto">Solo lo que salió</option>
+            </select>
+            <select aria-label="Categoría" value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className={selectCls}>
+              <option value="all">Todas las categorías</option>
+              {allCats.map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+            </select>
+            {allTags.length > 0 && (
+              <select aria-label="Etiqueta" value={filterTag} onChange={e => setFilterTag(e.target.value)} className={selectCls}>
+                <option value="all">Todas las etiquetas</option>
+                {allTags.map(t => <option key={t} value={t}>#{t}</option>)}
+              </select>
             )}
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100/80 dark:divide-slate-800/60">
-            {filtered.map(({ t, idx, meta }) => (
-              <TransactionItem key={t.id || idx} transaction={t} meta={meta} currency={settings.currency}
-                onClick={() => setEditing({ tx: t, idx })} />
-            ))}
+            <select aria-label="Revisión" value={filterReviewed} onChange={e => setFilterReviewed(e.target.value)} className={selectCls}>
+              <option value="all">Revisados o no</option>
+              <option value="yes">Solo revisados</option>
+              <option value="no">Sin revisar</option>
+            </select>
+            <Button variant="outline" onClick={exportToCSV} className="sm:hidden gap-2"><Download className="w-[18px] h-[18px]" aria-hidden="true" />Descargar CSV</Button>
           </div>
         )}
-      </Card>
+      </div>
 
       {filtered.length > 0 && (
-        <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
-          {filtered.length} transacción{filtered.length !== 1 ? 'es' : ''} · {periodLabel}
-        </p>
+        <dl className="grid grid-cols-2 gap-4 py-3.5 border-y border-slate-300 dark:border-slate-700">
+          <div><dt className="text-sm text-slate-500">Entró</dt><dd className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{fmtMoney(periodSummary.income, settings.currency)}</dd></div>
+          <div><dt className="text-sm text-slate-500">Salió</dt><dd className="text-xl font-bold">{fmtMoney(periodSummary.expenses, settings.currency)}</dd></div>
+        </dl>
+      )}
+
+      {filtered.length === 0 ? (
+        <Card className="p-8 text-center">
+          <p className="font-medium">
+            {onlyPending && !searchTerm ? `Todo clasificado en ${periodLabel.toLowerCase()}` : hasSecondary ? 'Ningún movimiento coincide' : `Sin movimientos en ${periodLabel.toLowerCase()}`}
+          </p>
+          {hasSecondary && <Button variant="outline" onClick={clearFilters} className="mt-4">Quitar filtros</Button>}
+        </Card>
+      ) : days.map(d => (
+        <section key={d.date} className="pt-1.5">
+          <div className="flex items-baseline justify-between gap-3 mb-2 text-[15px]">
+            <h2 className="font-bold">{dayLabel(d.date, today)}</h2>
+            {d.spent > 0 && <span className="text-slate-500">{fmtMoney(d.spent, settings.currency)}</span>}
+          </div>
+          <Card className="p-0 overflow-hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {d.items.map(({ t, idx, meta }) => (
+              <TransactionItem key={t.id || idx} transaction={t} pending={needsCategory(t, cardNames)} meta={meta} currency={settings.currency} categories={allCats}
+                onCategory={(c) => updateTransaction(t.id, { Categoría: c })}
+                onClick={() => setEditing({ tx: t, idx })} />
+            ))}
+          </Card>
+        </section>
+      ))}
+
+      {filtered.length > shown && (
+        <Button variant="outline" onClick={() => setShown(n => n + PAGE)} className="w-full h-12">Ver más ({filtered.length - shown})</Button>
       )}
 
       {editing && (
@@ -258,86 +263,36 @@ export function TransactionList({ transactions, categories, categoryNames = [], 
   );
 }
 
-function TransactionItem({ transaction, meta, currency, onClick }) {
-  const isExpense = transaction.Tipo === 'Gasto' || transaction.Monto < 0;
+function TransactionItem({ transaction: t, pending, meta, currency, categories, onCategory, onClick }) {
+  const uncategorized = (t.Categoría || UNCATEGORIZED) === UNCATEGORIZED;
+  const details = [
+    !uncategorized && categoryLabel(t.Categoría),
+    t.Cuenta,
+    t.es_traspaso && 'no cuenta como gasto',
+    meta.reviewed && 'revisado',
+    meta.notes && 'con nota',
+  ].filter(Boolean).join(', ');
+  const flags = [...(t.necesita_revision ? parseMotivos(t.revision_motivo) : []), ...(meta.tags || []).map(x => `#${x}`)].slice(0, 3);
+
   return (
-    <div onClick={onClick}
-      className="group flex items-center justify-between gap-2 px-3 sm:px-4 py-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer">
-      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-        <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
-          isExpense ? 'bg-rose-50 text-rose-500 dark:bg-rose-900/30 dark:text-rose-400'
-                    : 'bg-emerald-50 text-emerald-500 dark:bg-emerald-900/30 dark:text-emerald-400'
-        )}>
-          {isExpense ? <TrendingDown className="w-4 h-4" /> : <TrendingUp className="w-4 h-4" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <p className="font-medium text-slate-900 dark:text-white truncate">{transaction.Descripción || '—'}</p>
-            {transaction.necesita_revision && <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" title={transaction.revision_motivo || 'Por revisar'} />}
-            {meta.reviewed && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" title="Revisada" />}
-            {meta.notes && <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0" title="Tiene notas" />}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 flex-wrap">
-            {transaction.Categoría === 'Por Clasificar' ? (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-400 font-medium">
-                Por Clasificar
-              </span>
-            ) : (
-              <span className="truncate">{transaction.Categoría}</span>
-            )}
-            <span>·</span>
-            <span className="shrink-0 whitespace-nowrap">{transaction.Fecha}</span>
-            {transaction.Cuenta && <><span>·</span><span className="shrink-0 whitespace-nowrap">{transaction.Cuenta}</span></>}
-            {transaction.traspaso_id ? (
-              <>
-                <span>·</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 whitespace-nowrap">
-                  <Repeat className="w-2.5 h-2.5" />Traspaso{transaction.traspaso_contraparte ? ` → ${transaction.traspaso_contraparte}` : ''}
-                </span>
-              </>
-            ) : transaction.es_traspaso ? (
-              <>
-                <span>·</span>
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100/80 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                  <Repeat className="w-2.5 h-2.5" />Traspaso sin confirmar
-                </span>
-              </>
-            ) : null}
-            {transaction.necesita_revision && transaction.revision_motivo && (
-              <>
-                <span>·</span>
-                <span className="flex gap-1 flex-wrap">
-                  {parseMotivos(transaction.revision_motivo).map((m, i) => (
-                    <span key={i} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-50/80 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 whitespace-nowrap">
-                      <AlertCircle className="w-2.5 h-2.5" />{m}
-                    </span>
-                  ))}
-                </span>
-              </>
-            )}
-            {meta.tags?.length > 0 && (
-              <>
-                <span>·</span>
-                <span className="flex gap-1">
-                  {meta.tags.slice(0, 3).map(t => (
-                    <span key={t} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50/80 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400">
-                      <TagIcon className="w-2.5 h-2.5" />{t}
-                    </span>
-                  ))}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <span className={cn('font-bold text-sm sm:text-base whitespace-nowrap',
-          isExpense ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
-        )}>
-          {isExpense ? '-' : '+'}{fmtMoney(Math.abs(transaction.Monto), currency)}
+    <div className="px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors sm:flex sm:items-center sm:gap-4">
+      <button type="button" onClick={onClick} aria-label={`Editar ${txTitle(t)}, ${fmtMoney(Math.abs(t.Monto), currency)}`}
+        className="w-full sm:flex-1 min-w-0 flex items-baseline justify-between gap-4 text-left sm:order-1">
+        <span className="min-w-0">
+          <span className="block font-medium truncate">{txTitle(t)}</span>
+          <span className="block text-sm text-slate-500 truncate">{details}</span>
         </span>
-        <Edit2 className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 dark:group-hover:text-slate-300 transition-colors hidden sm:block" />
-      </div>
+        <Amount tx={t} currency={currency} className={cn('sm:hidden', t.es_traspaso && 'text-slate-500 dark:text-slate-400')} />
+      </button>
+      {flags.length > 0 && <p className="mt-1 sm:mt-0 sm:order-2 text-sm text-amber-800 dark:text-amber-300 sm:max-w-56 sm:truncate">{flags.join(', ')}</p>}
+      {pending && (
+        <select aria-label={`Categoría de ${txTitle(t)}`} value="" onChange={(e) => onCategory(e.target.value)}
+          className="mt-2 sm:mt-0 sm:order-3 h-11 w-auto max-w-full px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-(--surface) text-[15px] font-medium">
+          <option value="" disabled>Elegir categoría</option>
+          {categories.filter(c => c !== UNCATEGORIZED).map(c => <option key={c} value={c}>{categoryLabel(c)}</option>)}
+        </select>
+      )}
+      <Amount tx={t} currency={currency} className={cn('hidden sm:inline sm:order-4 sm:w-28 text-right', t.es_traspaso && 'text-slate-500 dark:text-slate-400')} />
     </div>
   );
 }
